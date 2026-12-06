@@ -9,6 +9,7 @@ import {
   MasteryState,
   Badge,
   AssessmentAttempt,
+  Assessment,
 } from '../../types';
 import {
   Play,
@@ -34,6 +35,7 @@ interface StudentDashboardPageProps {
   masteryStates: MasteryState[];
   badges: Badge[];
   recentAttempts: AssessmentAttempt[];
+  assessments?: Assessment[];
   onNavigate: (page: StudentNavigationPage, params?: Record<string, string>) => void;
 }
 
@@ -47,23 +49,45 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
   masteryStates,
   badges,
   recentAttempts,
+  assessments = [],
   onNavigate,
 }) => {
   const activeEnrollments = enrollments.filter((e) => e.status === 'active');
+  const activeCourseIds = new Set(activeEnrollments.map((e) => e.courseId));
   const enrolledCourseIds = new Set(enrollments.map((e) => e.courseId));
-  const primaryCourse = courses.find((c) => enrolledCourseIds.has(c.id)) || courses[0];
+  const primaryCourse = courses.find((c) => activeCourseIds.has(c.id));
 
-  // Find next lesson to study in primary course
+  // Find next lesson to study in primary enrolled course
   const courseTopics = primaryCourse ? topics.filter((t) => t.courseId === primaryCourse.id) : [];
-  const primaryTopic = courseTopics[1] || courseTopics[0]; // e.g. topic-control
+  const primaryTopic =
+    courseTopics.find((t) => lessons.some((l) => l.topicId === t.id)) || courseTopics[0];
   const topicLessons = primaryTopic ? lessons.filter((l) => l.topicId === primaryTopic.id) : [];
   const nextLesson = topicLessons[0];
 
-  // Learning stats
-  const assessedTopicsCount = masteryStates.filter((m) => m.status !== 'not_assessed').length;
-  const masteredTopicsCount = masteryStates.filter((m) => m.status === 'mastered').length;
+  // Scope learning stats and recommendations to enrolled courses
+  const enrolledTopics = topics.filter((t) => enrolledCourseIds.has(t.courseId));
+  const enrolledMasteryStates = masteryStates.filter((m) => enrolledCourseIds.has(m.courseId));
+  const enrolledAttempts = recentAttempts.filter((a) => enrolledCourseIds.has(a.courseId));
+
+  const assessedTopicsCount = enrolledMasteryStates.filter((m) => m.status !== 'not_assessed').length;
+  const masteredTopicsCount = enrolledMasteryStates.filter((m) => m.status === 'mastered').length;
   const recentBadge = badges.filter((b) => b.isUnlocked)[0];
-  const latestAttempt = recentAttempts[0];
+  const latestAttempt = enrolledAttempts[0];
+
+  const practiceAssessments = assessments.filter(
+    (a) =>
+      enrolledCourseIds.has(a.courseId) &&
+      (a.type === 'adaptive' || a.type === 'formative') &&
+      a.status !== 'archived'
+  );
+  const masteredTopicIds = new Set(
+    enrolledMasteryStates.filter((m) => m.status === 'mastered').map((m) => m.topicId)
+  );
+  const recommendedAssessment =
+    practiceAssessments.find((a) => !masteredTopicIds.has(a.topicId)) || practiceAssessments[0];
+  const recommendedTopic = recommendedAssessment
+    ? topics.find((t) => t.id === recommendedAssessment.topicId)
+    : undefined;
 
   return (
     <div className="space-y-6 view-enter-animation">
@@ -139,8 +163,35 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
                 </button>
               </div>
             </div>
+          ) : primaryCourse ? (
+            <div className="interactive-card p-6 sm:p-7 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 shadow-xs space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-indigo-600 animate-pulse" />
+                  Continue Learning
+                </span>
+                <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">
+                  {primaryCourse.title}
+                </span>
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+                  {primaryCourse.title}
+                </h2>
+                <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
+                  Open your course map to explore syllabus topics and upcoming lessons.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('course_map', { courseId: primaryCourse.id })}
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition cursor-pointer active:scale-[0.98]"
+              >
+                Open Course Map
+              </button>
+            </div>
           ) : (
-            <div className="p-8 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 text-center space-y-4">
+            <div className="interactive-card p-8 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 text-center space-y-4">
               <div className="w-12 h-12 mx-auto rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 flex items-center justify-center">
                 <Compass className="w-6 h-6" />
               </div>
@@ -163,31 +214,35 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
           )}
 
           {/* Recommended Next Activity */}
-          <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-blue-50/70 to-indigo-50/50 dark:from-indigo-950/20 dark:to-blue-950/20 border border-indigo-100 dark:border-indigo-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                <Sparkles className="w-5 h-5" />
+          {recommendedAssessment && (
+            <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-blue-50/70 to-indigo-50/50 dark:from-indigo-950/20 dark:to-blue-950/20 border border-indigo-100 dark:border-indigo-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                    Adaptive Engine Recommendation
+                  </span>
+                  <h4 className="text-base font-bold text-gray-900 dark:text-white mt-0.5">
+                    {recommendedTopic
+                      ? `Recalibrate Mastery: ${recommendedTopic.title}`
+                      : recommendedAssessment.title}
+                  </h4>
+                  <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+                    Targeted practice questions with dynamic difficulty based on your enrolled coursework.
+                  </p>
+                </div>
               </div>
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
-                  Adaptive Engine Recommendation
-                </span>
-                <h4 className="text-base font-bold text-gray-900 dark:text-white mt-0.5">
-                  Recalibrate Mastery: Conditional Logic & Control Flow
-                </h4>
-                <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
-                  Targeted practice questions with dynamic difficulty based on your recent quiz responses.
-                </p>
-              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('practice_player', { assessmentId: recommendedAssessment.id })}
+                className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#181C24] hover:bg-indigo-50 dark:hover:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-bold transition shrink-0 self-start sm:self-auto shadow-2xs cursor-pointer active:scale-[0.98]"
+              >
+                Start Practice →
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('practice_player', { assessmentId: 'asm-adapt-1' })}
-              className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#181C24] hover:bg-indigo-50 dark:hover:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-bold transition shrink-0 self-start sm:self-auto shadow-2xs cursor-pointer active:scale-[0.98]"
-            >
-              Start Practice →
-            </button>
-          </div>
+          )}
 
           {/* My Active Courses Preview */}
           <div className="space-y-4">
@@ -326,7 +381,7 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
             <div className="space-y-3">
               <div className="flex items-center justify-between text-xs py-1.5 border-b border-gray-100 dark:border-gray-800">
                 <span className="text-gray-600 dark:text-gray-400">Assessed Topics</span>
-                <span className="font-bold text-gray-900 dark:text-white">{assessedTopicsCount} of {courseTopics.length}</span>
+                <span className="font-bold text-gray-900 dark:text-white">{assessedTopicsCount} of {enrolledTopics.length}</span>
               </div>
               <div className="flex items-center justify-between text-xs py-1.5 border-b border-gray-100 dark:border-gray-800">
                 <span className="text-gray-600 dark:text-gray-400">Mastered Units (85%+)</span>

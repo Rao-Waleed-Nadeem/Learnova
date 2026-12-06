@@ -26,6 +26,7 @@ import {
   gamificationApi,
   mapBackendProfileToProfile,
   mapBackendBadgeToBadge,
+  mapBackendChallengeToChallenge,
   mapBackendXPToXPEvent,
   mapBackendLeaderboardToLeaderboard,
 } from './services/api/gamificationApi';
@@ -61,6 +62,7 @@ import {
   GamificationProfile,
   XPEvent,
   Badge,
+  Challenge,
   LeaderboardEntry,
   StudentAssessmentResult,
 } from './types';
@@ -364,6 +366,7 @@ export default function App() {
   const [masteryStates, setMasteryStates] = useState<MasteryState[]>([]);
   const [gamificationProfile, setGamificationProfile] = useState<GamificationProfile>(() => storage.getGamificationProfile());
   const [badges, setBadges] = useState<Badge[]>([]);
+  const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [xpEvents, setXpEvents] = useState<XPEvent[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
 
@@ -669,9 +672,10 @@ export default function App() {
 
         // Fetch refreshed gamification state directly from database
         try {
-          const [updatedProfile, updatedBadges, updatedXp, updatedLeaderboard] = await Promise.all([
+          const [updatedProfile, updatedBadges, updatedChallenges, updatedXp, updatedLeaderboard] = await Promise.all([
             gamificationApi.getProfile().catch(() => null),
             gamificationApi.getBadges().catch(() => null),
+            gamificationApi.getChallenges().catch(() => null),
             gamificationApi.getXPHistory().catch(() => null),
             gamificationApi.getLeaderboard().catch(() => null),
           ]);
@@ -686,6 +690,9 @@ export default function App() {
             const mappedBadges = updatedBadges.items.map(mapBackendBadgeToBadge);
             setBadges(mappedBadges);
             storage.saveBadges(mappedBadges);
+          }
+          if (updatedChallenges && updatedChallenges.items) {
+            setChallenges(updatedChallenges.items.map(mapBackendChallengeToChallenge));
           }
           if (updatedXp && updatedXp.items) {
             setXpEvents(updatedXp.items.map(mapBackendXPToXPEvent));
@@ -865,14 +872,16 @@ export default function App() {
         } else {
           setGamificationProfile(storage.getGamificationProfile());
         }
-        const [updatedXp, updatedBadges, updatedLeaderboard] = await Promise.all([
+        const [updatedXp, updatedBadges, updatedChallenges, updatedLeaderboard] = await Promise.all([
           gamificationApi.getXPHistory().catch(() => null),
           gamificationApi.getBadges().catch(() => null),
+          gamificationApi.getChallenges().catch(() => null),
           gamificationApi.getLeaderboard().catch(() => null),
         ]);
         if (updatedXp?.items) setXpEvents(updatedXp.items.map(mapBackendXPToXPEvent));
         else setXpEvents(storage.getXPEvents());
         if (updatedBadges?.items) setBadges(updatedBadges.items.map(mapBackendBadgeToBadge));
+        if (updatedChallenges?.items) setChallenges(updatedChallenges.items.map(mapBackendChallengeToChallenge));
         const lbItems = updatedLeaderboard?.entries || updatedLeaderboard?.leaderboard;
         if (lbItems) setLeaderboard(lbItems.map(mapBackendLeaderboardToLeaderboard));
         else setLeaderboard(storage.getLeaderboard());
@@ -963,14 +972,16 @@ export default function App() {
         } else {
           setGamificationProfile(storage.getGamificationProfile());
         }
-        const [updatedXp, updatedBadges, updatedLeaderboard] = await Promise.all([
+        const [updatedXp, updatedBadges, updatedChallenges, updatedLeaderboard] = await Promise.all([
           gamificationApi.getXPHistory().catch(() => null),
           gamificationApi.getBadges().catch(() => null),
+          gamificationApi.getChallenges().catch(() => null),
           gamificationApi.getLeaderboard().catch(() => null),
         ]);
         if (updatedXp?.items) setXpEvents(updatedXp.items.map(mapBackendXPToXPEvent));
         else setXpEvents(storage.getXPEvents());
         if (updatedBadges?.items) setBadges(updatedBadges.items.map(mapBackendBadgeToBadge));
+        if (updatedChallenges?.items) setChallenges(updatedChallenges.items.map(mapBackendChallengeToChallenge));
         const lbItems = updatedLeaderboard?.entries || updatedLeaderboard?.leaderboard;
         if (lbItems) setLeaderboard(lbItems.map(mapBackendLeaderboardToLeaderboard));
         else setLeaderboard(storage.getLeaderboard());
@@ -1080,9 +1091,10 @@ export default function App() {
       }
 
       // Hydrate Gamification & Leaderboard in parallel
-      const [gProfile, gBadges, gXp, gLeaderboard] = await Promise.all([
+      const [gProfile, gBadges, gChallenges, gXp, gLeaderboard] = await Promise.all([
         gamificationApi.getProfile().catch(() => null),
         gamificationApi.getBadges().catch(() => null),
+        gamificationApi.getChallenges().catch(() => null),
         gamificationApi.getXPHistory().catch(() => null),
         gamificationApi.getLeaderboard().catch(() => null),
       ]);
@@ -1096,6 +1108,9 @@ export default function App() {
         const mappedBadges = gBadges.items.map(mapBackendBadgeToBadge);
         setBadges(mappedBadges);
         storage.saveBadges(mappedBadges);
+      }
+      if (gChallenges && gChallenges.items) {
+        setChallenges(gChallenges.items.map(mapBackendChallengeToChallenge));
       }
       if (gXp && gXp.items) {
         setXpEvents(gXp.items.map(mapBackendXPToXPEvent));
@@ -1748,6 +1763,7 @@ export default function App() {
             masteryStates={masteryStates}
             badges={badges}
             recentAttempts={attempts}
+            assessments={assessments}
             onNavigate={handleStudentNavigate}
           />
         )}
@@ -1812,6 +1828,7 @@ export default function App() {
             topics={topics}
             lessons={lessons}
             resources={resources}
+            assessments={assessments}
             isCompleted={completions.some((c) => c.lessonId === (studentNavParams.lessonId || lessons[0]?.id))}
             onMarkComplete={handleMarkLessonComplete}
             onNavigate={handleStudentNavigate}
@@ -1860,6 +1877,7 @@ export default function App() {
             courses={courses}
             topics={topics}
             lessons={lessons}
+            enrollments={enrollments}
             masteryStates={masteryStates}
             attempts={attempts}
             completions={completions}
@@ -1871,6 +1889,7 @@ export default function App() {
         {studentPage === 'achievements' && (
           <AchievementsBadgesPage
             badges={badges}
+            challenges={challenges}
             gamificationProfile={gamificationProfile}
             onNavigate={handleStudentNavigate}
           />
@@ -2382,6 +2401,7 @@ export default function App() {
           }
           await teacherApi.updateAssessment(a.id, {
             title: a.title,
+            topic_id: a.topicId || null,
             instructions: a.instructions,
             time_limit_minutes: a.timeLimitMinutes,
             passing_score_percent: a.passingScorePercent,
@@ -2390,7 +2410,7 @@ export default function App() {
         } else {
           const created = await teacherApi.createAssessment({
             course_id: a.courseId,
-            topic_id: a.topicId,
+            topic_id: a.topicId || null,
             title: a.title,
             type: a.type as any,
             instructions: a.instructions,

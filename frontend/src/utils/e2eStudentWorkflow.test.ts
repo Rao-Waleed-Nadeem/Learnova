@@ -796,6 +796,7 @@ describe('Student Complete Workflow E2E Suite', () => {
           courses: mockCourses,
           topics: mockTopics,
           lessons: mockLessons,
+          enrollments: mockEnrollments,
           masteryStates: mockMastery,
           attempts: mockAttempts,
           completions: mockCompletions,

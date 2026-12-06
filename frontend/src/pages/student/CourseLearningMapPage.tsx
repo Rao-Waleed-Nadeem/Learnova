@@ -359,6 +359,56 @@ export const CourseLearningMapPage: React.FC<CourseLearningMapPageProps> = ({
                           </div>
                         );
                       })}
+
+                      {/* Topic-scoped Assessments */}
+                      {(() => {
+                        const topicAssessments = courseAssessments.filter((a) => a.topicId === topic.id);
+                        if (topicAssessments.length === 0) return null;
+                        return (
+                          <div className="pt-2 space-y-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 px-1 block">
+                              Topic Assessments ({topicAssessments.length})
+                            </span>
+                            {topicAssessments.map((asm) => {
+                              const targetPage: StudentNavigationPage =
+                                asm.type === 'diagnostic'
+                                  ? 'diagnostic_intro'
+                                  : asm.type === 'adaptive' || asm.type === 'formative'
+                                  ? 'practice_player'
+                                  : 'exam_player';
+                              return (
+                                <div
+                                  key={asm.id}
+                                  className="p-3 rounded-xl border border-indigo-200/80 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 flex items-center justify-between gap-3"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-white truncate">
+                                        {asm.title}
+                                      </span>
+                                      <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 shrink-0">
+                                        {asm.type}
+                                      </span>
+                                    </div>
+                                    <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                                      {asm.questionIds?.length || 0} questions
+                                      {asm.timeLimitMinutes ? ` • ${asm.timeLimitMinutes} min` : ''}
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => onNavigate(targetPage, { assessmentId: asm.id })}
+                                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1 shrink-0 transition active:scale-[0.98] cursor-pointer"
+                                  >
+                                    <Play className="w-3 h-3 fill-current" />
+                                    <span>Start</span>
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>

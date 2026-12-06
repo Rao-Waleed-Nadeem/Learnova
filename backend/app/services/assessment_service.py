@@ -314,14 +314,17 @@ class AssessmentService:
                 )
             assessment.title = req.title.strip()
 
-        if req.topic_id is not None:
-            topic = db.get(Topic, req.topic_id)
-            if not topic or topic.course_id != assessment.course_id:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Topic does not belong to the assessment's course",
-                )
-            assessment.topic_id = req.topic_id
+        if "topic_id" in req.model_fields_set:
+            if req.topic_id is None:
+                assessment.topic_id = None
+            else:
+                topic = db.get(Topic, req.topic_id)
+                if not topic or topic.course_id != assessment.course_id:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Topic does not belong to the assessment's course",
+                    )
+                assessment.topic_id = req.topic_id
 
         if req.type is not None:
             assessment.type = req.type
@@ -338,13 +341,6 @@ class AssessmentService:
 
         # Update questions if provided
         if req.questions is not None:
-            # Enforce lock on published assessments (DEC-P5-003)
-            if assessment.status == "published":
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Cannot modify question composition on an already published assessment",
-                )
-
             # Clear existing questions
             db.execute(
                 select(AssessmentQuestion).where(AssessmentQuestion.assessment_id == assessment.id)

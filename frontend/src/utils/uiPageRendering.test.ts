@@ -92,23 +92,56 @@ describe('UI Rendering & Studio-Grade Micro-Interactions Verification', () => {
 
   describe('Student Portal UI Rendering', () => {
     it('StudentDashboardPage renders cleanly with view-enter-animation and interactive-card', () => {
+      const activeEnrollment = {
+        id: 'enr-test-1',
+        studentId: CURRENT_STUDENT.id,
+        courseId: mockCourse.id,
+        status: 'active' as const,
+        enrolledAt: '2026-10-01T10:00:00Z',
+        progressPercent: 25,
+      };
       const html = renderToString(
         React.createElement(StudentDashboardPage, {
           currentUser: CURRENT_STUDENT,
           gamificationProfile,
-          enrollments,
+          enrollments: [activeEnrollment],
           courses,
           topics,
           lessons,
           masteryStates,
           badges,
           recentAttempts: attempts,
+          assessments,
           onNavigate: () => {},
         })
       );
       assert.ok(html.includes('view-enter-animation'), 'Must include view-enter-animation');
       assert.ok(html.includes('interactive-card'), 'Must include interactive-card');
       assert.ok(html.includes('Resume Lesson') || html.includes('Continue Learning'), 'Must include CTA');
+    });
+
+    it('StudentDashboardPage shows empty state and no unenrolled courses when enrollments is empty', () => {
+      const html = renderToString(
+        React.createElement(StudentDashboardPage, {
+          currentUser: CURRENT_STUDENT,
+          gamificationProfile,
+          enrollments: [],
+          courses,
+          topics,
+          lessons,
+          masteryStates,
+          badges,
+          recentAttempts: attempts,
+          assessments,
+          onNavigate: () => {},
+        })
+      );
+      const plainText = html.replace(/<!--[\s\S]*?-->/g, '');
+      assert.ok(plainText.includes('Start your learning journey'), 'Must show empty-state heading');
+      assert.ok(plainText.includes('Browse Course Catalog'), 'Must show catalog CTA');
+      assert.ok(!plainText.includes('Resume Lesson'), 'Must not show Resume Lesson for unenrolled courses');
+      assert.ok(!plainText.includes('Conditional Logic &amp; Control Flow'), 'Must not show hardcoded recommendation');
+      assert.ok(plainText.includes('0 of 0'), 'Mastery snapshot must show 0 of 0 topics');
     });
 
     it('CourseCatalogPage renders cleanly with view-enter-animation and interactive-card', () => {
@@ -151,6 +184,7 @@ describe('UI Rendering & Studio-Grade Micro-Interactions Verification', () => {
           courses,
           topics,
           lessons,
+          enrollments,
           masteryStates,
           attempts,
           completions,
@@ -160,6 +194,24 @@ describe('UI Rendering & Studio-Grade Micro-Interactions Verification', () => {
       assert.ok(html.includes('view-enter-animation'), 'Must include view-enter-animation');
       assert.ok(html.includes('interactive-card'), 'Must include interactive-card');
       assert.ok(html.includes('Progress &amp; Mastery Analytics') || html.includes('Progress & Mastery Analytics'), 'Must include page heading');
+    });
+
+    it('ProgressAnalyticsPage shows empty state and hides unenrolled course metrics when enrollments is empty', () => {
+      const html = renderToString(
+        React.createElement(ProgressAnalyticsPage, {
+          courses,
+          topics,
+          lessons,
+          enrollments: [],
+          masteryStates,
+          attempts,
+          completions,
+          onNavigate: () => {},
+        })
+      );
+      assert.ok(html.includes('No enrolled courses yet'), 'Must show empty-state heading');
+      assert.ok(html.includes('Browse Course Catalog'), 'Must show catalog CTA');
+      assert.ok(!html.includes('Topic Mastery Matrix'), 'Must not show mastery matrix for unenrolled courses');
     });
 
     it('AchievementsBadgesPage renders cleanly with view-enter-animation and interactive-card', () => {

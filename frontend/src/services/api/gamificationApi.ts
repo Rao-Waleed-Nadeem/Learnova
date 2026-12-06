@@ -4,7 +4,7 @@
  */
 
 import { authApi } from './authApi';
-import { GamificationProfile, Badge, XPEvent, LeaderboardEntry } from '../../types';
+import { GamificationProfile, Badge, Challenge, XPEvent, LeaderboardEntry } from '../../types';
 
 export interface BackendGamificationProfileResponse {
   student_id: string;
@@ -32,6 +32,23 @@ export interface BackendBadgesResponse {
   items: BackendBadgeItem[];
   total_earned: number;
   total_available: number;
+}
+
+export interface BackendChallengeItem {
+  id: string;
+  title: string;
+  description: string;
+  xp_reward: number;
+  challenge_type: string;
+  target_value: number;
+  current_progress: number;
+  is_completed: boolean;
+  completed_at?: string | null;
+  expires_at?: string | null;
+}
+
+export interface BackendChallengesResponse {
+  items: BackendChallengeItem[];
 }
 
 export interface BackendXPLedgerItem {
@@ -97,6 +114,21 @@ export function mapBackendBadgeToBadge(b: BackendBadgeItem): Badge {
   };
 }
 
+export function mapBackendChallengeToChallenge(c: BackendChallengeItem): Challenge {
+  return {
+    id: c.id,
+    title: c.title,
+    description: c.description,
+    xpReward: c.xp_reward,
+    challengeType: c.challenge_type,
+    targetValue: c.target_value,
+    currentProgress: c.current_progress,
+    isCompleted: c.is_completed,
+    completedAt: c.completed_at || undefined,
+    expiresAt: c.expires_at || undefined,
+  };
+}
+
 export function mapBackendXPToXPEvent(x: BackendXPLedgerItem): XPEvent {
   return {
     id: x.id,
@@ -157,6 +189,15 @@ class GamificationApiClient {
    */
   public async getBadges(): Promise<BackendBadgesResponse> {
     return authApi.request<BackendBadgesResponse>('/gamification/badges', {
+      method: 'GET',
+    });
+  }
+
+  /**
+   * Retrieve active learning challenges and student's completion progress.
+   */
+  public async getChallenges(): Promise<BackendChallengesResponse> {
+    return authApi.request<BackendChallengesResponse>('/gamification/challenges', {
       method: 'GET',
     });
   }

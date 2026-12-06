@@ -4,6 +4,7 @@ import {
   Topic,
   Lesson,
   LearningResource,
+  Assessment,
 } from '../../types';
 import {
   ArrowLeft,
@@ -31,6 +32,7 @@ interface LessonWorkspacePageProps {
   topics: Topic[];
   lessons: Lesson[];
   resources: LearningResource[];
+  assessments?: Assessment[];
   isCompleted: boolean;
   onMarkComplete: (lessonId: string, courseId: string, topicId: string) => void;
   onNavigate: (page: StudentNavigationPage, params?: Record<string, string>) => void;
@@ -44,6 +46,7 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
   topics,
   lessons,
   resources,
+  assessments = [],
   isCompleted,
   onMarkComplete,
   onNavigate,
@@ -322,6 +325,58 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
           )}
         </div>
       </div>
+
+      {/* Topic Assessments for this Unit */}
+      {(() => {
+        const topicAssessments = assessments.filter(
+          (a) => a.topicId === topic?.id && a.status === 'published'
+        );
+        if (topicAssessments.length === 0) return null;
+        return (
+          <div className="p-5 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/50 space-y-3">
+            <div>
+              <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+                Assessments for {topic?.title}
+              </h3>
+              <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">
+                Test your understanding of this topic once you finish reviewing the lesson.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {topicAssessments.map((asm) => {
+                const targetPage: StudentNavigationPage =
+                  asm.type === 'diagnostic'
+                    ? 'diagnostic_intro'
+                    : asm.type === 'adaptive' || asm.type === 'formative'
+                    ? 'practice_player'
+                    : 'exam_player';
+                return (
+                  <div
+                    key={asm.id}
+                    className="p-3.5 rounded-xl bg-white dark:bg-[#181C24] border border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white truncate">
+                        {asm.title}
+                      </p>
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400 capitalize">
+                        {asm.type} • {asm.questionIds?.length || 0} questions
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(targetPage, { assessmentId: asm.id })}
+                      className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 transition cursor-pointer"
+                    >
+                      Start
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Lesson Navigation Footer: Previous / Next */}
       <div className="flex items-center justify-between border-t border-gray-200 dark:border-gray-800 pt-6">

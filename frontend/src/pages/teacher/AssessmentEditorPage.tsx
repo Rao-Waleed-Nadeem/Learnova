@@ -60,7 +60,7 @@ export const AssessmentEditorPage: React.FC<AssessmentEditorPageProps> = ({
   );
   const courseTopics = topics.filter((t) => t.courseId === courseId);
   const [topicId, setTopicId] = useState(
-    initialAssessment?.topicId || (courseTopics[0]?.id ?? '')
+    initialAssessment?.topicId || ''
   );
   const [type, setType] = useState<AssessmentType>(
     initialAssessment?.type || 'summative'
@@ -172,7 +172,6 @@ export const AssessmentEditorPage: React.FC<AssessmentEditorPageProps> = ({
     if (step === 1) {
       if (!title.trim()) errors.title = 'Assessment title is required.';
       if (!courseId) errors.courseId = 'Course must be selected.';
-      if (!topicId) errors.topicId = 'Topic must be selected.';
       if (!instructions.trim()) errors.instructions = 'Instructions for students are required.';
     } else if (step === 2) {
       if (selectedQuestionIds.length === 0) {
@@ -421,8 +420,7 @@ export const AssessmentEditorPage: React.FC<AssessmentEditorPageProps> = ({
                 value={courseId}
                 onChange={(e) => {
                   setCourseId(e.target.value);
-                  const tList = topics.filter((t) => t.courseId === e.target.value);
-                  if (tList.length > 0) setTopicId(tList[0].id);
+                  setTopicId('');
                 }}
                 className="w-full bg-white dark:bg-[#1E232E] border border-[#D9DEE7] dark:border-gray-700 text-sm text-gray-900 dark:text-white rounded-lg px-3.5 py-2.5 focus:border-[#3156D3] focus:outline-none"
               >
@@ -434,13 +432,14 @@ export const AssessmentEditorPage: React.FC<AssessmentEditorPageProps> = ({
               </select>
             </FormField>
 
-            <FormField id="asm-topic" label="Curriculum Topic" required error={stepErrors.topicId}>
+            <FormField id="asm-topic" label="Curriculum Topic" error={stepErrors.topicId}>
               <select
                 id="asm-topic"
                 value={topicId}
                 onChange={(e) => setTopicId(e.target.value)}
                 className="w-full bg-white dark:bg-[#1E232E] border border-[#D9DEE7] dark:border-gray-700 text-sm text-gray-900 dark:text-white rounded-lg px-3.5 py-2.5 focus:border-[#3156D3] focus:outline-none"
               >
+                <option value="">Course-wide (No specific topic)</option>
                 {courseTopics.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.title}

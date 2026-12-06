@@ -6,6 +6,7 @@ import {
   MasteryState,
   AssessmentAttempt,
   LessonCompletion,
+  Enrollment,
 } from '../../types';
 import {
   BarChart2,
@@ -16,6 +17,7 @@ import {
   ArrowRight,
   Calendar,
   AlertCircle,
+  Compass,
 } from 'lucide-react';
 import { StudentNavigationPage } from '../../components/student/StudentLayout';
 
@@ -23,6 +25,7 @@ interface ProgressAnalyticsPageProps {
   courses: Course[];
   topics: Topic[];
   lessons: Lesson[];
+  enrollments: Enrollment[];
   masteryStates: MasteryState[];
   attempts: AssessmentAttempt[];
   completions: LessonCompletion[];
@@ -33,19 +36,22 @@ export const ProgressAnalyticsPage: React.FC<ProgressAnalyticsPageProps> = ({
   courses,
   topics,
   lessons,
+  enrollments,
   masteryStates,
   attempts,
   completions,
   onNavigate,
 }) => {
   const [activeTab, setActiveTab] = useState<'mastery' | 'attempts' | 'lessons'>('mastery');
-  const [selectedCourseId, setSelectedCourseId] = useState<string>(courses[0]?.id || '');
+  const enrolledCourseIds = new Set(enrollments.map((e) => e.courseId));
+  const enrolledCourses = courses.filter((c) => enrolledCourseIds.has(c.id));
+  const [selectedCourseId, setSelectedCourseId] = useState<string>(enrolledCourses[0]?.id || '');
 
-  const activeCourse = courses.find((c) => c.id === selectedCourseId) || courses[0];
+  const activeCourse = enrolledCourses.find((c) => c.id === selectedCourseId) || enrolledCourses[0];
   const courseTopics = activeCourse ? topics.filter((t) => t.courseId === activeCourse.id) : [];
   const courseMasteryStates = activeCourse ? masteryStates.filter((m) => m.courseId === activeCourse.id) : [];
-  const courseAttempts = activeCourse ? attempts.filter((a) => a.courseId === activeCourse.id) : attempts;
-  const courseCompletions = activeCourse ? completions.filter((c) => c.courseId === activeCourse.id) : completions;
+  const courseAttempts = activeCourse ? attempts.filter((a) => a.courseId === activeCourse.id) : [];
+  const courseCompletions = activeCourse ? completions.filter((c) => c.courseId === activeCourse.id) : [];
 
   // Counts
   const assessedCount = courseMasteryStates.filter((m) => m.status !== 'not_assessed').length;
@@ -65,18 +71,18 @@ export const ProgressAnalyticsPage: React.FC<ProgressAnalyticsPageProps> = ({
         </div>
 
         {/* Course Filter Dropdown */}
-        {courses.length > 1 && (
+        {enrolledCourses.length > 1 && (
           <div className="flex items-center gap-2 self-start sm:self-auto">
             <label htmlFor="course-select" className="text-xs font-semibold text-gray-500 dark:text-gray-400">
               Course:
             </label>
             <select
               id="course-select"
-              value={selectedCourseId}
+              value={activeCourse?.id || ''}
               onChange={(e) => setSelectedCourseId(e.target.value)}
               className="px-3 py-2 text-xs font-semibold rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#181C24] text-gray-800 dark:text-gray-200 outline-none focus:ring-2 focus:ring-indigo-500"
             >
-              {courses.map((c) => (
+              {enrolledCourses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.title}
                 </option>
@@ -85,6 +91,30 @@ export const ProgressAnalyticsPage: React.FC<ProgressAnalyticsPageProps> = ({
           </div>
         )}
       </div>
+
+      {!activeCourse ? (
+        <div className="interactive-card p-10 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 text-center space-y-4 shadow-xs">
+          <div className="w-12 h-12 mx-auto rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 flex items-center justify-center">
+            <Compass className="w-6 h-6" />
+          </div>
+          <div>
+            <h3 className="text-lg font-bold text-gray-900 dark:text-white">
+              No enrolled courses yet
+            </h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1 max-w-md mx-auto">
+              Enroll in a course from the catalog to track your topic mastery, assessment history, and completed lessons.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('catalog')}
+            className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition cursor-pointer active:scale-[0.98]"
+          >
+            Browse Course Catalog
+          </button>
+        </div>
+      ) : (
+        <>
 
       {/* Summary Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -336,6 +366,8 @@ export const ProgressAnalyticsPage: React.FC<ProgressAnalyticsPageProps> = ({
             </div>
           )}
         </div>
+      )}
+        </>
       )}
     </div>
   );

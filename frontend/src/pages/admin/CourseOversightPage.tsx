@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BookOpen,
   Search,
@@ -74,34 +75,22 @@ export const CourseOversightPage: React.FC<CourseOversightPageProps> = ({
     };
   }, [selectedCourse, users]);
 
-  // Enrolled students for inspected course
+  // Enrolled students for inspected course (strictly from real enrollment records)
   const enrolledStudents = useMemo(() => {
     if (!selectedCourse) return [];
     const courseEnrs = enrollments.filter((e) => e.courseId === selectedCourse.id);
-    if (courseEnrs.length > 0) {
-      return courseEnrs.map((enr) => {
-        const studentUser = users.find((u) => u.id === enr.studentId);
-        return {
-          id: enr.studentId,
-          name: studentUser?.name || enr.studentId,
-          email: studentUser?.email || `${enr.studentId}@learnova.edu`,
-          avatar: studentUser?.avatar || (studentUser?.name ? studentUser.name.split(' ').map((n) => n[0]).join('') : 'ST'),
-          status: enr.status,
-          progressPercent: enr.progressPercent ?? 0,
-          enrolledAt: enr.enrolledAt,
-        };
-      });
-    }
-    const studentUsers = users.filter((u) => u.role === 'student');
-    return studentUsers.slice(0, 5).map((u, idx) => ({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      avatar: u.avatar || u.name.split(' ').map((n) => n[0]).join(''),
-      status: (idx === 0 ? 'completed' : 'active') as 'active' | 'completed',
-      progressPercent: idx === 0 ? 100 : Math.max(20, 80 - idx * 15),
-      enrolledAt: u.createdAt,
-    }));
+    return courseEnrs.map((enr) => {
+      const studentUser = users.find((u) => u.id === enr.studentId);
+      return {
+        id: enr.studentId,
+        name: studentUser?.name || enr.studentId,
+        email: studentUser?.email || `${enr.studentId}@learnova.edu`,
+        avatar: studentUser?.avatar || (studentUser?.name ? studentUser.name.split(' ').map((n) => n[0]).join('') : 'ST'),
+        status: enr.status,
+        progressPercent: enr.progressPercent ?? 0,
+        enrolledAt: enr.enrolledAt,
+      };
+    });
   }, [selectedCourse, enrollments, users]);
 
   return (
@@ -215,14 +204,20 @@ export const CourseOversightPage: React.FC<CourseOversightPageProps> = ({
       </div>
 
       {/* Metadata Detail Preview Modal */}
-      {selectedCourse && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
-        >
-          {/* Targeted element: container card styled according to design guidelines */}
-          <div className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-[#151923] rounded-2xl border border-gray-200 dark:border-gray-800 shadow-2xl shadow-indigo-950/20 dark:shadow-black/60 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      {selectedCourse &&
+        (() => {
+          const modalNode = (
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={() => setSelectedCourse(null)}
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto bg-transparent backdrop-blur-[2px] animate-in fade-in duration-200"
+            >
+              {/* Targeted element: container card styled according to design guidelines */}
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-2xl max-h-[90vh] my-auto flex flex-col bg-white dark:bg-[#151923] rounded-2xl border border-gray-200 dark:border-gray-800 shadow-2xl shadow-indigo-950/15 dark:shadow-black/50 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+              >
             {/* Modal Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-[#12161F]">
               <div className="flex items-center gap-3">
@@ -466,7 +461,9 @@ export const CourseOversightPage: React.FC<CourseOversightPageProps> = ({
             </div>
           </div>
         </div>
-      )}
+          );
+          return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
+        })()}
 
     </div>
   );
