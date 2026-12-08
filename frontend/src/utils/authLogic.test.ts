@@ -170,4 +170,35 @@ describe('Authentication & Session Persistence', () => {
     assert.equal(getAvatarFallbackInitials(undefined, undefined), 'ST');
     assert.equal(getAvatarFallbackInitials('', ''), 'ST');
   });
+
+  test('authApi.request resolves/rejects cleanly on 401 without deadlocking refreshSubscribers', async () => {
+    const originalFetch = globalThis.fetch;
+    let callCount = 0;
+    globalThis.fetch = (async (url: string) => {
+      callCount += 1;
+      if (url.includes('/auth/me') && callCount === 1) {
+        return new Response(JSON.stringify({ detail: 'Token expired' }), { status: 401 });
+      }
+      if (url.includes('/auth/refresh')) {
+        return new Response(JSON.stringify({ access_token: 'fresh-token', token_type: 'bearer' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({ id: 'u1', email: 'student@learnova.edu', full_name: 'Alex', role: 'student', is_active: true, created_at: '' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as any;
+
+    try {
+      authApi.setAccessToken('expired-token');
+      const user = await authApi.restoreSession();
+      assert.ok(user, 'restoreSession must resolve with user after 401 refresh without hanging');
+      assert.equal(user.email, 'student@learnova.edu');
+      assert.equal(authApi.getAccessToken(), 'fresh-token');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

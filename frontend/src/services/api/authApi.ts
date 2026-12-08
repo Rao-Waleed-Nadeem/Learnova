@@ -96,7 +96,10 @@ function getLocalStorage(): Storage | null {
 class AuthApiClient {
   private accessToken: string | null = null;
   private isRefreshing = false;
-  private refreshSubscribers: Array<(token: string) => void> = [];
+  private refreshSubscribers: Array<{
+    onSuccess: (token: string) => void;
+    onError: (err: unknown) => void;
+  }> = [];
 
   constructor() {
     const store = getLocalStorage();
@@ -179,12 +182,15 @@ class AuthApiClient {
         const user = await this.getMe();
         this.setStoredUser(user);
         return user;
-      } catch (err) {
-        // If 401, request() already tried silent refresh.
+      } catch {
+        // Token expired and silent refresh inside request() failed or returned 401
+        this.setAccessToken(null);
+        this.setStoredUser(null);
+        return null;
       }
     }
 
-    // Try silent cookie refresh as fallback
+    // Fallback: try silent HttpOnly refresh cookie if no access token was stored
     try {
       const res = await this.refresh();
       if (res?.access_token) {
@@ -203,12 +209,39 @@ class AuthApiClient {
   }
 
   private onTokenRefreshed(token: string) {
-    this.refreshSubscribers.forEach((callback) => callback(token));
+    const subs = this.refreshSubscribers;
     this.refreshSubscribers = [];
+    subs.forEach(({ onSuccess }) => onSuccess(token));
   }
 
-  private addRefreshSubscriber(callback: (token: string) => void) {
-    this.refreshSubscribers.push(callback);
+  private onTokenRefreshFailed(err: unknown) {
+    const subs = this.refreshSubscribers;
+    this.refreshSubscribers = [];
+    subs.forEach(({ onError }) => onError(err));
+  }
+
+  private addRefreshSubscriber(
+    onSuccess: (token: string) => void,
+    onError: (err: unknown) => void
+  ) {
+    this.refreshSubscribers.push({ onSuccess, onError });
+  }
+
+  private async fetchWithTimeout(
+    url: string,
+    config: RequestInit,
+    timeoutMs = 10000
+  ): Promise<Response> {
+    if (typeof AbortController === 'undefined' || config.signal) {
+      return fetch(url, config);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...config, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   public async request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -229,7 +262,7 @@ class AuthApiClient {
       credentials: 'include',
     };
 
-    let response = await fetch(url, config);
+    let response = await this.fetchWithTimeout(url, config);
 
     // Silent refresh on 401 if access token expired, except for login/refresh/register/logout calls
     if (
@@ -246,22 +279,29 @@ class AuthApiClient {
           this.setAccessToken(refreshRes.access_token);
           this.isRefreshing = false;
           this.onTokenRefreshed(refreshRes.access_token);
+
+          const retryHeaders = new Headers(headers);
+          retryHeaders.set('Authorization', `Bearer ${refreshRes.access_token}`);
+          response = await this.fetchWithTimeout(url, { ...config, headers: retryHeaders });
         } catch (err) {
           this.isRefreshing = false;
           this.setAccessToken(null);
+          this.onTokenRefreshFailed(err);
           throw err;
         }
-      }
-
-      // Retry request with fresh token
-      const retryPromise = new Promise<Response>((resolve) => {
-        this.addRefreshSubscriber((newToken) => {
-          headers.set('Authorization', `Bearer ${newToken}`);
-          resolve(fetch(url, { ...config, headers }));
+      } else {
+        // Wait for the in-flight refresh to finish, then retry once
+        response = await new Promise<Response>((resolve, reject) => {
+          this.addRefreshSubscriber(
+            (newToken) => {
+              const retryHeaders = new Headers(headers);
+              retryHeaders.set('Authorization', `Bearer ${newToken}`);
+              this.fetchWithTimeout(url, { ...config, headers: retryHeaders }).then(resolve, reject);
+            },
+            (err) => reject(err)
+          );
         });
-      });
-
-      response = await retryPromise;
+      }
     }
 
     if (!response.ok) {

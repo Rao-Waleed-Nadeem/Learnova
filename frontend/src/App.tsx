@@ -1028,70 +1028,19 @@ export default function App() {
 
   const refreshStudentCourseData = async () => {
     try {
-      const [backendCourses, backendEnrollments, backendCompletions] = await Promise.all([
+      const [
+        backendCourses,
+        backendEnrollments,
+        backendCompletions,
+        gProfile,
+        gBadges,
+        gChallenges,
+        gXp,
+        gLeaderboard,
+      ] = await Promise.all([
         coursesApi.listCourses(0, 50, 'catalog').catch(() => null),
         coursesApi.getMyEnrollments().catch(() => null),
         curriculumApi.getLessonCompletions().catch(() => null),
-      ]);
-
-      if (backendCompletions) {
-        const mappedCompletions = backendCompletions.map(mapBackendCompletionToCompletion);
-        setCompletions(mappedCompletions);
-        storage.saveLessonCompletions(mappedCompletions);
-      }
-
-      if (backendCourses && backendCourses.length > 0) {
-        const mappedCourses = backendCourses.map(mapBackendCourseToCourse);
-        setCourses(mappedCourses);
-
-        // Fetch course details for full syllabus hierarchy
-        const detailPromises = backendCourses.map((c) =>
-          coursesApi.getCourseDetail(c.id).catch(() => null)
-        );
-        const details = await Promise.all(detailPromises);
-
-        const allTopics: Topic[] = [];
-        const allLessons: Lesson[] = [];
-        const allResources: LearningResource[] = [];
-
-        for (const d of details) {
-          if (!d) continue;
-          const parsed = mapBackendCourseDetailToCurriculum(d);
-          allTopics.push(...parsed.topics);
-          allLessons.push(...parsed.lessons);
-          allResources.push(...parsed.resources);
-        }
-
-        if (allTopics.length > 0) setTopics(allTopics);
-        if (allLessons.length > 0) setLessons(allLessons);
-        if (allResources.length > 0) setResources(allResources);
-      }
-
-      if (backendEnrollments) {
-        const mappedEnrollments = backendEnrollments.map(mapBackendEnrollmentToEnrollment);
-        setEnrollments(mappedEnrollments);
-
-        // If enrolled courses exist, hydrate topic mastery states from backend
-        if (backendEnrollments.length > 0) {
-          const masteryPromises = backendEnrollments.map((e) =>
-            masteryApi.getCourseMastery(e.course_id).catch(() => null)
-          );
-          const masteryResults = await Promise.all(masteryPromises);
-          const allMastery: MasteryState[] = [];
-          for (const m of masteryResults) {
-            if (!m || !m.topics) continue;
-            for (const item of m.topics) {
-              allMastery.push(mapBackendMasteryToMasteryState(item));
-            }
-          }
-          if (allMastery.length > 0) {
-            setMasteryStates(allMastery);
-          }
-        }
-      }
-
-      // Hydrate Gamification & Leaderboard in parallel
-      const [gProfile, gBadges, gChallenges, gXp, gLeaderboard] = await Promise.all([
         gamificationApi.getProfile().catch(() => null),
         gamificationApi.getBadges().catch(() => null),
         gamificationApi.getChallenges().catch(() => null),
@@ -1119,6 +1068,66 @@ export default function App() {
         const lbItems = gLeaderboard.entries || gLeaderboard.leaderboard;
         if (lbItems && lbItems.length > 0) {
           setLeaderboard(lbItems.map(mapBackendLeaderboardToLeaderboard));
+        }
+      }
+
+      if (backendCompletions) {
+        const mappedCompletions = backendCompletions.map(mapBackendCompletionToCompletion);
+        setCompletions(mappedCompletions);
+        storage.saveLessonCompletions(mappedCompletions);
+      }
+
+      if (backendEnrollments) {
+        const mappedEnrollments = backendEnrollments.map(mapBackendEnrollmentToEnrollment);
+        setEnrollments(mappedEnrollments);
+      }
+
+      const detailPromises =
+        backendCourses && backendCourses.length > 0
+          ? backendCourses.map((c) => coursesApi.getCourseDetail(c.id).catch(() => null))
+          : [];
+      const masteryPromises =
+        backendEnrollments && backendEnrollments.length > 0
+          ? backendEnrollments.map((e) => masteryApi.getCourseMastery(e.course_id).catch(() => null))
+          : [];
+
+      if (backendCourses && backendCourses.length > 0) {
+        setCourses(backendCourses.map(mapBackendCourseToCourse));
+      }
+
+      const [details, masteryResults] = await Promise.all([
+        Promise.all(detailPromises),
+        Promise.all(masteryPromises),
+      ]);
+
+      if (details.length > 0) {
+        const allTopics: Topic[] = [];
+        const allLessons: Lesson[] = [];
+        const allResources: LearningResource[] = [];
+
+        for (const d of details) {
+          if (!d) continue;
+          const parsed = mapBackendCourseDetailToCurriculum(d);
+          allTopics.push(...parsed.topics);
+          allLessons.push(...parsed.lessons);
+          allResources.push(...parsed.resources);
+        }
+
+        if (allTopics.length > 0) setTopics(allTopics);
+        if (allLessons.length > 0) setLessons(allLessons);
+        if (allResources.length > 0) setResources(allResources);
+      }
+
+      if (masteryResults.length > 0) {
+        const allMastery: MasteryState[] = [];
+        for (const m of masteryResults) {
+          if (!m || !m.topics) continue;
+          for (const item of m.topics) {
+            allMastery.push(mapBackendMasteryToMasteryState(item));
+          }
+        }
+        if (allMastery.length > 0) {
+          setMasteryStates(allMastery);
         }
       }
     } catch (e) {
@@ -1292,13 +1301,14 @@ export default function App() {
             if (!isRootPath && initialRoute?.portal !== 'public') {
               setPortalMode(targetPortal || 'student', false);
             }
-            // Await live hydration before dismissing loading screen
-            await refreshStudentCourseData();
+            setIsAuthChecking(false);
+            void refreshStudentCourseData();
           } else if (user.role === 'teacher') {
             if (!isRootPath && initialRoute?.portal !== 'public') {
               setPortalMode(targetPortal || 'teacher', false);
             }
-            await refreshTeacherCourseData();
+            setIsAuthChecking(false);
+            void refreshTeacherCourseData();
           } else if (user.role === 'administrator') {
             const adminAccount: UserAccount = {
               id: user.id,
@@ -1316,7 +1326,8 @@ export default function App() {
             if (!isRootPath && initialRoute?.portal !== 'public') {
               setPortalMode(targetPortal || 'admin', false);
             }
-            await refreshAdminData();
+            setIsAuthChecking(false);
+            void refreshAdminData();
           }
         } else {
           // No active session restored (token expired, 401 on /me, or unauthenticated)
@@ -1326,7 +1337,8 @@ export default function App() {
           setCurrentStudent(null);
           setCurrentAdmin(null);
           setIsAuthenticated(false);
-          await refreshPublicData();
+          setIsAuthChecking(false);
+          void refreshPublicData();
         }
       } catch (err) {
         console.warn('Session restoration failed:', err);
@@ -1336,7 +1348,8 @@ export default function App() {
         setCurrentStudent(null);
         setCurrentAdmin(null);
         setIsAuthenticated(false);
-        await refreshPublicData();
+        setIsAuthChecking(false);
+        void refreshPublicData();
       } finally {
         if (isMounted) {
           setIsAuthChecking(false);
