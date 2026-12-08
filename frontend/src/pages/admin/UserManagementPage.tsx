@@ -194,7 +194,7 @@ export const UserManagementPage: React.FC<UserManagementPageProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-[#12161F] text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                <tr className="border-b border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-[#12161F] text-xs font-semibold text-gray-500 dark:text-gray-400">
                   <th scope="col" className="py-3.5 px-4 sm:px-6">User Account</th>
                   <th scope="col" className="py-3.5 px-4">Role</th>
                   <th scope="col" className="py-3.5 px-4">Status</th>
@@ -203,7 +203,7 @@ export const UserManagementPage: React.FC<UserManagementPageProps> = ({
                   <th scope="col" className="py-3.5 px-4 sm:px-6 text-right">Administrative Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-800 text-xs">
+              <tbody className="divide-y divide-gray-100 dark:divide-gray-800 text-sm">
                 {paginatedUsers.map((user) => {
                   const isSelf = user.id === currentAdminId;
 
@@ -213,7 +213,7 @@ export const UserManagementPage: React.FC<UserManagementPageProps> = ({
                       className="hover:bg-gray-50/80 dark:hover:bg-gray-800/40 transition"
                     >
                       {/* Name & Email */}
-                      <td className="py-3 px-4 sm:px-6">
+                      <td className="py-3.5 px-4 sm:px-6">
                         <div className="flex items-center gap-3">
                           <Avatar
                             src={user.avatar}
@@ -221,15 +221,15 @@ export const UserManagementPage: React.FC<UserManagementPageProps> = ({
                             className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold text-xs"
                           />
                           <div className="min-w-0">
-                            <p className="font-bold text-gray-900 dark:text-white truncate">
+                            <p className="font-semibold text-sm text-gray-900 dark:text-white truncate">
                               {user.name}
                               {isSelf && (
-                                <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 font-semibold">
+                                <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold">
                                   You
                                 </span>
                               )}
                             </p>
-                            <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+                            <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
                               {user.email}
                             </p>
                           </div>
@@ -257,12 +257,12 @@ export const UserManagementPage: React.FC<UserManagementPageProps> = ({
                       </td>
 
                       {/* Created Date */}
-                      <td className="py-3 px-4 hidden md:table-cell text-gray-500 dark:text-gray-400">
+                      <td className="py-3.5 px-4 hidden md:table-cell text-xs text-gray-500 dark:text-gray-400">
                         {new Date(user.createdAt).toLocaleDateString()}
                       </td>
 
                       {/* Last Active */}
-                      <td className="py-3 px-4 hidden lg:table-cell text-gray-500 dark:text-gray-400">
+                      <td className="py-3.5 px-4 hidden lg:table-cell text-xs text-gray-500 dark:text-gray-400">
                         {user.lastActiveAt ? new Date(user.lastActiveAt).toLocaleDateString() : 'Never'}
                       </td>
 

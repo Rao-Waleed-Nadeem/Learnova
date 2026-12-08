@@ -58,7 +58,7 @@ frontend/
     â”‚   â””â”€â”€ auth/                       # LoginForm, RegisterForm, RoleSelector
     â”œâ”€â”€ pages/
     â”‚   â”œâ”€â”€ student/                    # 18 Student portal views (Dashboard, Practice, Exam, etc.)
-    â”‚   â”œâ”€â”€ teacher/                    # 12 Teacher portal views (AIReviewPage, QuestionBankPage, etc.)
+    â”‚   â”œâ”€â”€ teacher/                    # 13 Teacher portal views (AIReviewPage, QuestionBankPage, TeacherProfilePage, etc.)
     â”‚   â”œâ”€â”€ admin/                      # 8 Administrator portal views (UserDirectory, SystemHealth)
     â”‚   â”œâ”€â”€ public/                     # LandingHeroPage, AboutPage, ContactPage
     â”‚   â””â”€â”€ auth/                       # LoginPage, RegisterPage

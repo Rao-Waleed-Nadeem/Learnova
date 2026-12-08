@@ -93,130 +93,188 @@ function getLocalStorage(): Storage | null {
   return null;
 }
 
+function getSessionStorage(): Storage | null {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      return sessionStorage;
+    }
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      return window.sessionStorage;
+    }
+    if (typeof globalThis !== 'undefined' && (globalThis as any).sessionStorage) {
+      return (globalThis as any).sessionStorage;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 class AuthApiClient {
   private accessToken: string | null = null;
-  private isRefreshing = false;
-  private refreshSubscribers: Array<(token: string) => void> = [];
+  private persistenceMode: 'local' | 'session' = 'local';
+  private refreshPromise: Promise<string> | null = null;
+  private suppressExpiryNotify = false;
+  private expiryListeners: Set<(reason?: string) => void> = new Set();
 
   constructor() {
-    const store = getLocalStorage();
-    if (store) {
-      try {
-        this.accessToken = store.getItem(TOKEN_STORAGE_KEY);
-      } catch {
-        this.accessToken = null;
+    const sess = getSessionStorage();
+    const local = getLocalStorage();
+    try {
+      const sessionToken = sess?.getItem(TOKEN_STORAGE_KEY) || null;
+      const localToken = local?.getItem(TOKEN_STORAGE_KEY) || null;
+      if (sessionToken) {
+        this.accessToken = sessionToken;
+        this.persistenceMode = 'session';
+      } else if (localToken) {
+        this.accessToken = localToken;
+        this.persistenceMode = 'local';
       }
+    } catch {
+      this.accessToken = null;
     }
+  }
+
+  public setPersistenceMode(remember: boolean): void {
+    this.persistenceMode = remember ? 'local' : 'session';
+  }
+
+  public onSessionExpired(listener: (reason?: string) => void): () => void {
+    this.expiryListeners.add(listener);
+    return () => {
+      this.expiryListeners.delete(listener);
+    };
+  }
+
+  private notifySessionExpired(reason?: string): void {
+    this.expiryListeners.forEach((listener) => {
+      try {
+        listener(reason);
+      } catch (err) {
+        console.warn('Session expiry listener failed:', err);
+      }
+    });
+  }
+
+  private getActiveStorage(): Storage | null {
+    return this.persistenceMode === 'session' ? getSessionStorage() : getLocalStorage();
+  }
+
+  private getInactiveStorage(): Storage | null {
+    return this.persistenceMode === 'session' ? getLocalStorage() : getSessionStorage();
   }
 
   public setAccessToken(token: string | null): void {
     this.accessToken = token;
-    const store = getLocalStorage();
-    if (store) {
-      try {
-        if (token) {
-          store.setItem(TOKEN_STORAGE_KEY, token);
-        } else {
-          store.removeItem(TOKEN_STORAGE_KEY);
-        }
-      } catch (e) {
-        console.warn('Failed to persist access token:', e);
+    const active = this.getActiveStorage();
+    const inactive = this.getInactiveStorage();
+    try {
+      if (token) {
+        active?.setItem(TOKEN_STORAGE_KEY, token);
+        inactive?.removeItem(TOKEN_STORAGE_KEY);
+      } else {
+        active?.removeItem(TOKEN_STORAGE_KEY);
+        inactive?.removeItem(TOKEN_STORAGE_KEY);
       }
+    } catch (e) {
+      console.warn('Failed to persist access token:', e);
     }
   }
 
   public getAccessToken(): string | null {
     if (!this.accessToken) {
-      const store = getLocalStorage();
-      if (store) {
-        try {
-          this.accessToken = store.getItem(TOKEN_STORAGE_KEY);
-        } catch {
-          this.accessToken = null;
-        }
+      const sess = getSessionStorage();
+      const local = getLocalStorage();
+      try {
+        this.accessToken = sess?.getItem(TOKEN_STORAGE_KEY) || local?.getItem(TOKEN_STORAGE_KEY) || null;
+      } catch {
+        this.accessToken = null;
       }
     }
     return this.accessToken;
   }
 
   public getStoredUser(): UserResponse | null {
-    const store = getLocalStorage();
-    if (store) {
-      try {
-        const raw = store.getItem(USER_STORAGE_KEY);
-        return raw ? JSON.parse(raw) : null;
-      } catch {
-        return null;
-      }
+    const sess = getSessionStorage();
+    const local = getLocalStorage();
+    try {
+      const raw = sess?.getItem(USER_STORAGE_KEY) || local?.getItem(USER_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
     }
-    return null;
   }
 
   public setStoredUser(user: UserResponse | null): void {
-    const store = getLocalStorage();
-    if (store) {
-      try {
-        if (user) {
-          store.setItem(USER_STORAGE_KEY, JSON.stringify(user));
-        } else {
-          store.removeItem(USER_STORAGE_KEY);
-        }
-      } catch (e) {
-        console.warn('Failed to persist user profile:', e);
+    const active = this.getActiveStorage();
+    const inactive = this.getInactiveStorage();
+    try {
+      if (user) {
+        active?.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+        inactive?.removeItem(USER_STORAGE_KEY);
+      } else {
+        active?.removeItem(USER_STORAGE_KEY);
+        inactive?.removeItem(USER_STORAGE_KEY);
       }
+    } catch (e) {
+      console.warn('Failed to persist user profile:', e);
     }
   }
 
   public clearSession(): void {
-    this.setAccessToken(null);
-    this.setStoredUser(null);
+    this.accessToken = null;
+    for (const store of [getLocalStorage(), getSessionStorage()]) {
+      if (!store) continue;
+      try {
+        store.removeItem(TOKEN_STORAGE_KEY);
+        store.removeItem(USER_STORAGE_KEY);
+      } catch {
+        // Ignore restrictive storage errors
+      }
+    }
   }
 
   public async restoreSession(): Promise<UserResponse | null> {
-    const token = this.getAccessToken();
-    if (token) {
-      try {
-        const user = await this.getMe();
-        this.setStoredUser(user);
-        return user;
-      } catch (err) {
-        // If 401, request() already tried silent refresh.
-      }
-    }
-
-    // Try silent cookie refresh as fallback
+    this.suppressExpiryNotify = true;
     try {
-      const res = await this.refresh();
-      if (res?.access_token) {
-        this.setAccessToken(res.access_token);
-        const user = await this.getMe();
-        this.setStoredUser(user);
-        return user;
+      const token = this.getAccessToken();
+      if (token) {
+        try {
+          const user = await this.getMe();
+          this.setStoredUser(user);
+          return user;
+        } catch {
+          // If 401, request() already tried silent refresh.
+        }
       }
-    } catch {
-      // Unauthenticated
+
+      // Try silent cookie refresh as fallback
+      try {
+        const res = await this.refresh();
+        if (res?.access_token) {
+          this.setAccessToken(res.access_token);
+          const user = await this.getMe();
+          this.setStoredUser(user);
+          return user;
+        }
+      } catch {
+        // Unauthenticated
+      }
+
+      this.clearSession();
+      return null;
+    } finally {
+      this.suppressExpiryNotify = false;
     }
-
-    this.setAccessToken(null);
-    this.setStoredUser(null);
-    return null;
-  }
-
-  private onTokenRefreshed(token: string) {
-    this.refreshSubscribers.forEach((callback) => callback(token));
-    this.refreshSubscribers = [];
-  }
-
-  private addRefreshSubscriber(callback: (token: string) => void) {
-    this.refreshSubscribers.push(callback);
   }
 
   public async request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const url = `${API_BASE}${path}`;
     const headers = new Headers(options.headers || {});
+    const activeToken = this.getAccessToken();
 
-    if (this.accessToken && !headers.has('Authorization')) {
-      headers.set('Authorization', `Bearer ${this.accessToken}`);
+    if (activeToken && !headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${activeToken}`);
     }
 
     if (options.body && !headers.has('Content-Type')) {
@@ -231,37 +289,36 @@ class AuthApiClient {
 
     let response = await fetch(url, config);
 
-    // Silent refresh on 401 if access token expired, except for login/refresh/register/logout calls
+    // Silent refresh on 401 if access token expired, except for auth endpoints
     if (
       response.status === 401 &&
       !path.includes('/auth/login') &&
       !path.includes('/auth/refresh') &&
       !path.includes('/auth/register') &&
-      !path.includes('/auth/logout')
+      !path.includes('/auth/logout') &&
+      !path.includes('/auth/google')
     ) {
-      if (!this.isRefreshing) {
-        this.isRefreshing = true;
-        try {
-          const refreshRes = await this.refresh();
-          this.setAccessToken(refreshRes.access_token);
-          this.isRefreshing = false;
-          this.onTokenRefreshed(refreshRes.access_token);
-        } catch (err) {
-          this.isRefreshing = false;
-          this.setAccessToken(null);
-          throw err;
-        }
+      if (!this.refreshPromise) {
+        this.refreshPromise = this.refresh()
+          .then((refreshRes) => {
+            this.setAccessToken(refreshRes.access_token);
+            return refreshRes.access_token;
+          })
+          .catch((err) => {
+            this.clearSession();
+            if (!this.suppressExpiryNotify) {
+              this.notifySessionExpired('Your session has expired. Please sign in again.');
+            }
+            throw err;
+          })
+          .finally(() => {
+            this.refreshPromise = null;
+          });
       }
 
-      // Retry request with fresh token
-      const retryPromise = new Promise<Response>((resolve) => {
-        this.addRefreshSubscriber((newToken) => {
-          headers.set('Authorization', `Bearer ${newToken}`);
-          resolve(fetch(url, { ...config, headers }));
-        });
-      });
-
-      response = await retryPromise;
+      const newToken = await this.refreshPromise;
+      headers.set('Authorization', `Bearer ${newToken}`);
+      response = await fetch(url, { ...config, headers });
     }
 
     if (!response.ok) {

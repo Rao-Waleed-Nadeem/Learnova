@@ -63,6 +63,7 @@ const VALID_TEACHER_PAGES = new Set([
   'assessments',
   'assessment_editor',
   'analytics',
+  'profile',
 ]);
 
 const VALID_ADMIN_PAGES = new Set([
@@ -128,6 +129,7 @@ export function parseUrlToRoute(pathname: string, search = ''): AppRouteState | 
   if (rawPortal === 'student') {
     let page = segments[1]?.toLowerCase() || DEFAULT_PAGE_BY_PORTAL.student;
     if (page === 'analytics') page = 'progress';
+    if (page === 'login') page = 'sign_in';
     return {
       portal: 'student',
       page: VALID_STUDENT_PAGES.has(page) ? page : DEFAULT_PAGE_BY_PORTAL.student,
@@ -176,6 +178,15 @@ export function parseUrlToRoute(pathname: string, search = ''): AppRouteState | 
     return {
       portal: 'public',
       page: rawPortal,
+      params,
+    };
+  }
+
+  // Direct login alias: /login -> /student/sign_in
+  if (rawPortal === 'login') {
+    return {
+      portal: 'student',
+      page: 'sign_in',
       params,
     };
   }

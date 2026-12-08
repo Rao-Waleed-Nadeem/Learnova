@@ -10,24 +10,34 @@ import type { UserResponse } from '../services/api/authApi.ts';
 import { storage } from '../services/storageService.ts';
 import { isAvatarImageUrl, getAvatarFallbackInitials } from './avatarUtils.ts';
 
-// Mock localStorage for node test environment if not present
-if (typeof globalThis.localStorage === 'undefined') {
+// Mock localStorage and sessionStorage for node test environment if not present
+function createMockStorage(): Storage {
   const store = new Map<string, string>();
-  globalThis.localStorage = {
+  return {
     getItem: (key: string) => store.get(key) || null,
     setItem: (key: string, value: string) => store.set(key, String(value)),
     removeItem: (key: string) => store.delete(key),
     clear: () => store.clear(),
     key: (index: number) => Array.from(store.keys())[index] || null,
-    length: 0,
+    get length() {
+      return store.size;
+    },
   } as any;
+}
+
+if (typeof globalThis.localStorage === 'undefined') {
+  globalThis.localStorage = createMockStorage();
+}
+if (typeof globalThis.sessionStorage === 'undefined') {
+  globalThis.sessionStorage = createMockStorage();
 }
 
 describe('Authentication & Session Persistence', () => {
   beforeEach(() => {
     localStorage.clear();
-    authApi.setAccessToken(null);
-    authApi.setStoredUser(null);
+    sessionStorage.clear();
+    authApi.setPersistenceMode(true);
+    authApi.clearSession();
   });
 
   test('setAccessToken persists token to localStorage and recovers it', () => {
@@ -169,5 +179,87 @@ describe('Authentication & Session Persistence', () => {
     assert.equal(getAvatarFallbackInitials(null, 'ER'), 'ER');
     assert.equal(getAvatarFallbackInitials(undefined, undefined), 'ST');
     assert.equal(getAvatarFallbackInitials('', ''), 'ST');
+  });
+
+  test('setPersistenceMode(false) persists token to sessionStorage instead of localStorage', () => {
+    authApi.setPersistenceMode(false);
+    authApi.setAccessToken('session-only-token');
+    assert.equal(sessionStorage.getItem(TOKEN_STORAGE_KEY), 'session-only-token');
+    assert.equal(localStorage.getItem(TOKEN_STORAGE_KEY), null);
+    assert.equal(authApi.getAccessToken(), 'session-only-token');
+
+    authApi.clearSession();
+    assert.equal(sessionStorage.getItem(TOKEN_STORAGE_KEY), null);
+  });
+
+  test('authApi.request resolves concurrent 401 silent refresh without hanging', async () => {
+    const originalFetch = globalThis.fetch;
+    let refreshCount = 0;
+    authApi.setAccessToken('expired-token');
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/auth/refresh')) {
+        refreshCount += 1;
+        return new Response(JSON.stringify({ access_token: 'fresh-token', token_type: 'bearer' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+
+      const headers = new Headers(init?.headers || {});
+      if (headers.get('Authorization') === 'Bearer fresh-token') {
+        return new Response(JSON.stringify({ ok: true, path: url }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+
+      return new Response(JSON.stringify({ detail: 'Token expired' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    try {
+      const [res1, res2] = await Promise.all([
+        authApi.request<{ ok: boolean; path: string }>('/courses'),
+        authApi.request<{ ok: boolean; path: string }>('/auth/me'),
+      ]);
+      assert.equal(res1.ok, true);
+      assert.equal(res2.ok, true);
+      assert.equal(refreshCount, 1, 'Concurrent 401 responses should trigger a single shared refresh');
+      assert.equal(authApi.getAccessToken(), 'fresh-token');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test('authApi.request clears session and notifies expiry listeners when refresh fails', async () => {
+    const originalFetch = globalThis.fetch;
+    let expiredNotice: string | undefined;
+    const unsubscribe = authApi.onSessionExpired((reason) => {
+      expiredNotice = reason;
+    });
+    authApi.setAccessToken('expired-token');
+
+    globalThis.fetch = (async () => {
+      return new Response(JSON.stringify({ detail: 'Unauthorized' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    try {
+      await assert.rejects(
+        () => authApi.request('/courses'),
+        /Unauthorized|Request failed with status 401/
+      );
+      assert.equal(authApi.getAccessToken(), null);
+      assert.ok(expiredNotice && expiredNotice.includes('expired'));
+    } finally {
+      unsubscribe();
+      globalThis.fetch = originalFetch;
+    }
   });
 });

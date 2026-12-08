@@ -12,7 +12,9 @@ describe('Browser History & URL Routing Serialization', () => {
     assert.equal(serializeRouteToUrl('student', 'catalog'), '/student/catalog');
     assert.equal(serializeRouteToUrl('teacher', 'overview'), '/teacher/overview');
     assert.equal(serializeRouteToUrl('teacher', 'questions'), '/teacher/questions');
+    assert.equal(serializeRouteToUrl('teacher', 'profile'), '/teacher/profile');
     assert.equal(serializeRouteToUrl('admin', 'users'), '/admin/users');
+    assert.equal(serializeRouteToUrl('admin', 'profile'), '/admin/profile');
   });
 
   test('serializeRouteToUrl appends query parameters cleanly', () => {
@@ -33,6 +35,20 @@ describe('Browser History & URL Routing Serialization', () => {
     assert.deepEqual(parsed, {
       portal: 'student',
       page: 'catalog',
+      params: {},
+    });
+
+    const parsedTeacherProfile = parseUrlToRoute('/teacher/profile');
+    assert.deepEqual(parsedTeacherProfile, {
+      portal: 'teacher',
+      page: 'profile',
+      params: {},
+    });
+
+    const parsedLoginAlias = parseUrlToRoute('/login');
+    assert.deepEqual(parsedLoginAlias, {
+      portal: 'student',
+      page: 'sign_in',
       params: {},
     });
 

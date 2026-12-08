@@ -2,16 +2,13 @@ import React, { useState } from 'react';
 import {
   UserCog,
   Lock,
-  Shield,
-  Key,
-  CheckCircle2,
   AlertCircle,
-  Clock,
   Laptop,
   LogOut,
-  ShieldCheck,
+  Save,
 } from 'lucide-react';
 import { UserAccount } from '../../types';
+import { Avatar } from '../../components/ui/Avatar';
 
 interface AdminProfileSecurityPageProps {
   currentAdmin: UserAccount;
@@ -37,7 +34,7 @@ export const AdminProfileSecurityPage: React.FC<AdminProfileSecurityPageProps> =
   // Profile Edit
   const [name, setName] = useState(currentAdmin.name);
   const [department, setDepartment] = useState(currentAdmin.department || 'System Governance & Security');
-  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   // Password rules validation
   const hasMinLength = newPassword.length >= 8;
@@ -45,6 +42,13 @@ export const AdminProfileSecurityPage: React.FC<AdminProfileSecurityPageProps> =
   const hasLower = /[a-z]/.test(newPassword);
   const hasNumber = /[0-9]/.test(newPassword);
   const isPassValid = hasMinLength && hasUpper && hasLower && hasNumber;
+
+  const adminInitials = (name || 'AD')
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,159 +87,168 @@ export const AdminProfileSecurityPage: React.FC<AdminProfileSecurityPageProps> =
 
   const handleProfileSave = (e: React.FormEvent) => {
     e.preventDefault();
-    const updated: UserAccount = {
-      ...currentAdmin,
-      name: name.trim() || currentAdmin.name,
-      department: department.trim() || currentAdmin.department,
-    };
-    onUpdateAdminProfile(updated);
-    setIsEditingProfile(false);
-    onNotify('success', 'Profile details updated.');
+    setIsSavingProfile(true);
+    try {
+      const updated: UserAccount = {
+        ...currentAdmin,
+        name: name.trim() || currentAdmin.name,
+        department: department.trim() || currentAdmin.department,
+      };
+      onUpdateAdminProfile(updated);
+      onNotify('success', 'Profile details updated.');
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
   return (
-    <div className="space-y-6 max-w-4xl pb-12 view-enter-animation">
+    <div className="space-y-6 max-w-3xl mx-auto view-enter-animation">
       {/* Header */}
-      <div className="pb-2">
+      <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight">
           Profile & Security Credentials
         </h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-          Manage your administrative profile, bcrypt password rotation, and active session tokens
+        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+          Manage your administrative profile, bcrypt password rotation, and active session tokens.
         </p>
       </div>
 
-      {/* Profile Overview Card */}
-      <div className="p-6 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 shadow-xs space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-800">
-          <div className="flex items-center gap-2">
-            <UserCog className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-            <h2 className="text-base font-bold text-gray-900 dark:text-white">
-              Administrator Identity
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsEditingProfile(!isEditingProfile)}
-            className="text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
-          >
-            {isEditingProfile ? 'Cancel Edit' : 'Edit Profile'}
-          </button>
-        </div>
-
-        {isEditingProfile ? (
-          <form onSubmit={handleProfileSave} className="space-y-4 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {/* Section 1: Administrator Identity Form (Aligned with Student ProfileSettingsPage) */}
+      <form onSubmit={handleProfileSave} className="space-y-6">
+        <div className="bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 rounded-2xl p-6 sm:p-7 shadow-xs space-y-5">
+          <div className="flex items-center justify-between pb-4 border-b border-gray-100 dark:border-gray-800">
+            <div className="flex items-center gap-4">
+              <Avatar
+                src={currentAdmin.avatar}
+                name={name || 'Administrator'}
+                fallbackText={adminInitials}
+                className="w-14 h-14 rounded-2xl bg-indigo-600 text-white font-extrabold text-lg"
+              />
               <div>
-                <label className="block font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
-                  Full Display Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200/90 dark:border-gray-700/90 bg-white/90 dark:bg-[#12161F]/90 text-gray-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
-                  Department
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={department}
-                  onChange={(e) => setDepartment(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200/90 dark:border-gray-700/90 bg-white/90 dark:bg-[#12161F]/90 text-gray-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
+                <h2 className="text-base font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                  <span>{name || 'System Administrator'}</span>
+                </h2>
+                <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1.5 mt-0.5">
+                  <UserCog className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                  <span>Administrator Identity • {department}</span>
+                </p>
               </div>
             </div>
+          </div>
 
-            <div className="flex justify-end pt-2">
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 transition cursor-pointer active:scale-[0.98]"
-              >
-                Save Changes
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <p className="text-gray-400">Display Name</p>
-              <p className="text-sm font-bold text-gray-900 dark:text-white mt-0.5">{currentAdmin.name}</p>
+              <label htmlFor="adm-name" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-1.5">
+                Full Display Name
+              </label>
+              <input
+                id="adm-name"
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200/90 dark:border-gray-800/90 bg-white/90 dark:bg-[#181C24]/90 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs"
+              />
             </div>
+
             <div>
-              <p className="text-gray-400">Primary Email</p>
-              <p className="text-sm font-bold text-gray-900 dark:text-white mt-0.5">{currentAdmin.email}</p>
-            </div>
-            <div>
-              <p className="text-gray-400">Department</p>
-              <p className="text-sm font-bold text-gray-900 dark:text-white mt-0.5">{currentAdmin.department || 'Governance'}</p>
+              <label htmlFor="adm-email" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-1.5">
+                Primary Email Address
+              </label>
+              <input
+                id="adm-email"
+                type="email"
+                readOnly
+                value={currentAdmin.email}
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200/90 dark:border-gray-800/90 bg-gray-50/90 dark:bg-[#12161F]/90 text-gray-600 dark:text-gray-400 focus:outline-none shadow-2xs cursor-not-allowed"
+              />
             </div>
           </div>
-        )}
-      </div>
 
-      {/* Password Rotation Card */}
-      <div className="p-6 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 shadow-xs space-y-4">
-        <div className="flex items-center gap-2 pb-3 border-b border-gray-100 dark:border-gray-800">
-          <Key className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-          <h2 className="text-base font-bold text-gray-900 dark:text-white">
-            Rotate Administrative Password
-          </h2>
-        </div>
-
-        <form onSubmit={handlePasswordSubmit} className="space-y-4 text-xs">
           <div>
-            <label className="block font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
-              Current Password <span className="text-rose-500">*</span>
+            <label htmlFor="adm-dept" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-1.5">
+              Administrative Department
             </label>
             <input
+              id="adm-dept"
+              type="text"
+              required
+              value={department}
+              onChange={(e) => setDepartment(e.target.value)}
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200/90 dark:border-gray-800/90 bg-white/90 dark:bg-[#181C24]/90 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={isSavingProfile}
+            className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition flex items-center gap-2 shadow-xs cursor-pointer active:scale-[0.98]"
+          >
+            <Save className="w-4 h-4" />
+            <span>Save Profile Changes</span>
+          </button>
+        </div>
+      </form>
+
+      {/* Section 2: Password Rotation Card */}
+      <div className="bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 rounded-2xl p-6 sm:p-7 shadow-xs space-y-4">
+        <h3 className="text-base font-bold text-gray-900 dark:text-white flex items-center gap-2">
+          <Lock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+          <span>Security & Password</span>
+        </h3>
+
+        <form onSubmit={handlePasswordSubmit} className="space-y-4">
+          <div>
+            <label htmlFor="adm-curr-pass" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-1.5">
+              Current Password
+            </label>
+            <input
+              id="adm-curr-pass"
               type="password"
               required
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               placeholder="••••••••••••"
-              className="w-full sm:w-80 px-3 py-2 rounded-xl border border-gray-200/90 dark:border-gray-700/90 bg-white/90 dark:bg-[#12161F]/90 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 shadow-2xs"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200/90 dark:border-gray-800/90 bg-white/90 dark:bg-[#181C24]/90 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
-                New Password <span className="text-rose-500">*</span>
+              <label htmlFor="adm-new-pass" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-1.5">
+                New Password
               </label>
               <input
+                id="adm-new-pass"
                 type="password"
                 required
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="Minimum 8 characters"
-                className="w-full px-3 py-2 rounded-xl border border-gray-200/90 dark:border-gray-700/90 bg-white/90 dark:bg-[#12161F]/90 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 shadow-2xs"
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200/90 dark:border-gray-800/90 bg-white/90 dark:bg-[#181C24]/90 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs"
               />
             </div>
 
             <div>
-              <label className="block font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
-                Confirm New Password <span className="text-rose-500">*</span>
+              <label htmlFor="adm-confirm-pass" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-1.5">
+                Confirm New Password
               </label>
               <input
+                id="adm-confirm-pass"
                 type="password"
                 required
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Confirm new password"
-                className="w-full px-3 py-2 rounded-xl border border-gray-200/90 dark:border-gray-700/90 bg-white/90 dark:bg-[#12161F]/90 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 shadow-2xs"
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200/90 dark:border-gray-800/90 bg-white/90 dark:bg-[#181C24]/90 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs"
               />
             </div>
           </div>
 
           {/* Password Strength Checklist */}
-          <div className="p-3 rounded-xl bg-gray-50/80 dark:bg-[#12161F] border border-gray-200/80 dark:border-gray-800 space-y-1 text-[11px]">
+          <div className="p-3.5 rounded-xl bg-gray-50/80 dark:bg-[#12161F] border border-gray-200/80 dark:border-gray-800 space-y-1 text-xs">
             <p className="font-semibold text-gray-700 dark:text-gray-300">Password Policy Criteria:</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 pt-1">
               <span className={`flex items-center gap-1 ${hasMinLength ? 'text-emerald-600 font-bold' : 'text-gray-400'}`}>
@@ -260,11 +273,11 @@ export const AdminProfileSecurityPage: React.FC<AdminProfileSecurityPageProps> =
             </div>
           )}
 
-          <div className="flex justify-end pt-2">
+          <div className="flex justify-end">
             <button
               type="submit"
               disabled={isUpdatingPassword || !isPassValid}
-              className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer active:scale-[0.98]"
+              className="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold text-gray-700 dark:text-gray-300 transition cursor-pointer active:scale-[0.98]"
             >
               {isUpdatingPassword ? 'Hashing & Updating...' : 'Update Password'}
             </button>
@@ -272,16 +285,16 @@ export const AdminProfileSecurityPage: React.FC<AdminProfileSecurityPageProps> =
         </form>
       </div>
 
-      {/* Active Session Management */}
-      <div className="p-6 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 shadow-xs space-y-4">
+      {/* Section 3: Active Session Management */}
+      <div className="bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 rounded-2xl p-6 sm:p-7 shadow-xs space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-800">
           <div className="flex items-center gap-2">
-            <Laptop className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-            <h2 className="text-base font-bold text-gray-900 dark:text-white">
+            <Laptop className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+            <h3 className="text-base font-bold text-gray-900 dark:text-white">
               Active Administrative Sessions
-            </h2>
+            </h3>
           </div>
-          <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800">
+          <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800">
             1 Active Session
           </span>
         </div>
@@ -292,20 +305,34 @@ export const AdminProfileSecurityPage: React.FC<AdminProfileSecurityPageProps> =
               <Laptop className="w-4 h-4" />
             </div>
             <div>
-              <p className="font-bold text-gray-900 dark:text-white">Current Web Browser Session</p>
-              <p className="text-[11px] text-gray-400">
+              <p className="font-bold text-sm text-gray-900 dark:text-white">Current Web Browser Session</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
                 IP: 192.168.1.*** (Masked) • Authenticated via Learnova JWT
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer active:scale-[0.98]"
-          >
-            Sign Out
-          </button>
         </div>
+      </div>
+
+      {/* Section 4: Account Session & Sign Out (Aligned with Student ProfileSettingsPage) */}
+      <div className="p-5 rounded-2xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/50 dark:bg-rose-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h4 className="text-sm font-bold text-rose-900 dark:text-rose-200">
+            Sign out of Learnova
+          </h4>
+          <p className="text-xs text-rose-700/80 dark:text-rose-300/80 mt-0.5">
+            End your current administrative session safely on this computer.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onSignOut}
+          className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs transition flex items-center gap-1.5 self-start sm:self-auto shadow-2xs cursor-pointer active:scale-[0.98]"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Sign Out</span>
+        </button>
       </div>
     </div>
   );

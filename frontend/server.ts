@@ -150,10 +150,18 @@ app.use('/api/v1', async (req, res) => {
 
     backendRes.headers.forEach((val, key) => {
       const lower = key.toLowerCase();
-      if (lower !== 'transfer-encoding' && lower !== 'content-encoding') {
+      if (lower !== 'transfer-encoding' && lower !== 'content-encoding' && lower !== 'set-cookie') {
         res.setHeader(key, val);
       }
     });
+
+    const setCookies =
+      typeof backendRes.headers.getSetCookie === 'function'
+        ? backendRes.headers.getSetCookie()
+        : [];
+    for (const cookie of setCookies) {
+      res.append('set-cookie', cookie);
+    }
 
     const contentType = backendRes.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {

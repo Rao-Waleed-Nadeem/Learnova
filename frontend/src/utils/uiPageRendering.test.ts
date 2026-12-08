@@ -29,7 +29,10 @@ import { DashboardPage } from '../pages/teacher/DashboardPage.tsx';
 import { CoursesPage } from '../pages/teacher/CoursesPage.tsx';
 import { CourseOverviewPage } from '../pages/teacher/CourseOverviewPage.tsx';
 import { AnalyticsPage } from '../pages/teacher/AnalyticsPage.tsx';
+import { TeacherProfilePage } from '../pages/teacher/TeacherProfilePage.tsx';
 import { TeacherLayout } from '../components/teacher/TeacherLayout.tsx';
+import { StudentLayout } from '../components/student/StudentLayout.tsx';
+import { AdminLayout } from '../components/admin/AdminLayout.tsx';
 
 // UI components
 import { Button } from '../components/ui/Button.tsx';
@@ -50,6 +53,9 @@ describe('UI Rendering & Studio-Grade Micro-Interactions Verification', () => {
     description: 'Core scalar types and arithmetic operators.',
     order: 1,
     masteryThreshold: 0.75,
+    prerequisiteTopicIds: [],
+    createdAt: '2026-09-01T09:00:00Z',
+    updatedAt: '2026-10-18T08:15:00Z',
   };
   const mockLesson: Lesson = {
     id: 'b1111111-1111-1111-1111-111111111111',
@@ -58,13 +64,17 @@ describe('UI Rendering & Studio-Grade Micro-Interactions Verification', () => {
     title: 'Variables, Expressions & Statements',
     description: 'Syntax fundamentals and variable definitions.',
     order: 1,
+    createdAt: '2026-09-01T09:00:00Z',
+    updatedAt: '2026-10-18T08:15:00Z',
   };
 
   const mockAssessment: Assessment = {
     id: 'asm-11111111-1111-1111-1111-111111111111',
     courseId: mockCourse.id,
+    topicId: mockTopic.id,
     title: 'Diagnostic Quiz: Pre-Course Python Proficiency',
     type: 'diagnostic',
+    instructions: 'Complete all baseline questions.',
     timeLimitMinutes: 20,
     passingScorePercent: 70,
     questionIds: [],
@@ -440,6 +450,91 @@ describe('UI Rendering & Studio-Grade Micro-Interactions Verification', () => {
       assert.ok(html.includes('Courses'), 'Must include Courses crumb');
       assert.ok(html.includes('Introduction to Computer Science'), 'Must include Course title crumb');
       assert.ok(html.includes('Curriculum Editor'), 'Must include active page crumb');
+    });
+
+    it('TeacherProfilePage renders cleanly with view-enter-animation and unified profile controls', () => {
+      const html = renderToString(
+        React.createElement(TeacherProfilePage, {
+          teacherUser: {
+            id: CURRENT_TEACHER.id,
+            name: CURRENT_TEACHER.name,
+            email: CURRENT_TEACHER.email,
+            department: CURRENT_TEACHER.department || 'Department of Computer Science',
+          },
+          assignedCoursesCount: 2,
+          onUpdateProfile: () => {},
+          onSignOut: () => {},
+          onNotify: () => {},
+        })
+      );
+      assert.ok(html.includes('view-enter-animation'), 'Must include view-enter-animation');
+      assert.ok(
+        html.includes('Profile &amp; Account Settings') || html.includes('Profile & Account Settings'),
+        'Must include unified Profile & Account Settings heading'
+      );
+      assert.ok(html.includes('Security &amp; Password') || html.includes('Security & Password'), 'Must include password section');
+    });
+
+    it('StudentLayout, TeacherLayout, and AdminLayout share unified sidebar typography, Profile tab, and top-right User menu', () => {
+      const studentHtml = renderToString(
+        React.createElement(
+          StudentLayout,
+          {
+            currentPage: 'dashboard',
+            onNavigate: () => {},
+            currentUser: CURRENT_STUDENT,
+            gamificationProfile,
+            toasts: [],
+          },
+          React.createElement('div', null, 'Student Body')
+        )
+      );
+
+      const teacherHtml = renderToString(
+        React.createElement(
+          TeacherLayout,
+          {
+            currentPage: 'overview',
+            onNavigate: () => {},
+            teacherUser: {
+              name: CURRENT_TEACHER.name,
+              email: CURRENT_TEACHER.email,
+              department: CURRENT_TEACHER.department,
+            },
+            toasts: [],
+            onDismissToast: () => {},
+          },
+          React.createElement('div', null, 'Teacher Body')
+        )
+      );
+
+      const adminHtml = renderToString(
+        React.createElement(
+          AdminLayout,
+          {
+            currentPage: 'dashboard',
+            onNavigate: () => {},
+            currentAdmin: CURRENT_ADMIN,
+            toasts: [],
+            onDismissToast: () => {},
+            onSignOut: () => {},
+          },
+          React.createElement('div', null, 'Admin Body')
+        )
+      );
+
+      for (const [label, html] of [
+        ['StudentLayout', studentHtml],
+        ['TeacherLayout', teacherHtml],
+        ['AdminLayout', adminHtml],
+      ] as const) {
+        assert.ok(html.includes('text-sm font-medium'), `${label} must use text-sm font-medium sidebar nav links`);
+        assert.ok(html.includes('>Profile<'), `${label} must render the Profile tab in the sidebar`);
+        assert.ok(html.includes('command-dock'), `${label} must render the top-right command-dock`);
+        assert.ok(html.includes('aria-label="User menu"'), `${label} must render the clickable top-right User menu avatar`);
+        assert.ok(html.includes('aria-label="Notifications"'), `${label} must render the Notifications trigger in top bar`);
+        assert.ok(html.includes('aria-label="Toggle Design Studio"'), `${label} must render the Design Studio trigger in top bar`);
+      }
     });
   });
 

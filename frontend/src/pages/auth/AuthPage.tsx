@@ -126,6 +126,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
     setIsSubmitting(true);
     try {
+      authApi.setPersistenceMode(rememberMe);
       const res = await authApi.login({
         email: email.trim().toLowerCase(),
         password,
@@ -165,6 +166,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
     setIsSubmitting(true);
     try {
+      authApi.setPersistenceMode(true);
       const res = await authApi.register({
         email: regEmail.trim().toLowerCase(),
         password: regPassword,
@@ -202,6 +204,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     setShowGoogleModal(false);
 
     try {
+      authApi.setPersistenceMode(rememberMe);
       const res = await authApi.loginWithGoogle({
         credential: `dev-google-token:${googleEmail}:${googleName}`,
         email: googleEmail,
