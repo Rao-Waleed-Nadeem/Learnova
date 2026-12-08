@@ -21,6 +21,8 @@ import {
   Sparkles,
   Palette,
   Globe,
+  Mail,
+  Home,
 } from 'lucide-react';
 import { StudentUser, GamificationProfile } from '../../types';
 import { DesignStudioWidget } from '../ui/DesignStudioWidget';
@@ -65,6 +67,7 @@ interface StudentLayoutProps {
   onSwitchPortal?: () => void;
   onSwitchToAdmin?: () => void;
   onSwitchToPublic?: () => void;
+  onOpenPublicPage?: (page: 'landing' | 'about' | 'contact') => void;
   onSignOut?: () => void;
   breadcrumbs?: Array<{ label: string; page?: StudentNavigationPage; params?: Record<string, string> }>;
   children?: React.ReactNode;
@@ -80,6 +83,7 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
   onSwitchPortal,
   onSwitchToAdmin,
   onSwitchToPublic,
+  onOpenPublicPage,
   onSignOut,
   breadcrumbs = [],
   children,
@@ -108,6 +112,15 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
   const handleNavClick = (page: StudentNavigationPage) => {
     onNavigate(page);
     setMobileMenuOpen(false);
+  };
+
+  const handlePublicNav = (page: 'landing' | 'about' | 'contact') => {
+    setMobileMenuOpen(false);
+    if (onOpenPublicPage) {
+      onOpenPublicPage(page);
+    } else if (onSwitchToPublic) {
+      onSwitchToPublic();
+    }
   };
 
   return (
@@ -235,8 +248,39 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
           )}
         </div>
 
-        {/* Sidebar Footer: Profile Quick Menu */}
+        {/* Sidebar Footer: Public Site Links & Profile Quick Menu */}
         <div className="p-3 border-t border-[#D9DEE7] dark:border-[#2D3545] space-y-2">
+          {/* Quick Site Navigation (Home, About, Contact) */}
+          <div className={`grid ${sidebarCollapsed ? 'grid-cols-1 gap-1' : 'grid-cols-3 gap-1'}`}>
+            <button
+              type="button"
+              onClick={() => handlePublicNav('landing')}
+              title="Public Home Page"
+              className="flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
+            >
+              <Home className="w-3.5 h-3.5 shrink-0" />
+              {!sidebarCollapsed && <span>Home</span>}
+            </button>
+            <button
+              type="button"
+              onClick={() => handlePublicNav('about')}
+              title="About Learnova"
+              className="flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
+            >
+              <Globe className="w-3.5 h-3.5 shrink-0" />
+              {!sidebarCollapsed && <span>About</span>}
+            </button>
+            <button
+              type="button"
+              onClick={() => handlePublicNav('contact')}
+              title="Contact Support"
+              className="flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
+            >
+              <Mail className="w-3.5 h-3.5 shrink-0" />
+              {!sidebarCollapsed && <span>Contact</span>}
+            </button>
+          </div>
+
           {/* Student Profile Row */}
           <div
             className={`p-2.5 rounded-xl bg-gray-50/70 dark:bg-[#1C212B] border border-gray-200 dark:border-gray-800 flex items-center justify-between ${
@@ -335,6 +379,46 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
               ))}
             </nav>
           </div>
+
+          {/* Center: Top Public Navbar Links (Home, Courses, About, Contact) */}
+          <nav
+            className="hidden md:flex items-center gap-1 px-2 py-1 rounded-full bg-gray-100/80 dark:bg-[#1E232E]/90 border border-[#D9DEE7] dark:border-[#2D3545]"
+            aria-label="Site navigation"
+          >
+            <button
+              type="button"
+              onClick={() => handlePublicNav('landing')}
+              className="px-3 py-1 rounded-full text-xs font-medium text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white dark:hover:bg-gray-800 transition cursor-pointer"
+            >
+              Home
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavClick('catalog')}
+              className={`px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
+                currentPage === 'catalog'
+                  ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 font-semibold shadow-2xs'
+                  : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white dark:hover:bg-gray-800'
+              }`}
+            >
+              Courses
+            </button>
+            <button
+              type="button"
+              onClick={() => handlePublicNav('about')}
+              className="px-3 py-1 rounded-full text-xs font-medium text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white dark:hover:bg-gray-800 transition cursor-pointer"
+            >
+              About
+            </button>
+            <button
+              type="button"
+              onClick={() => handlePublicNav('contact')}
+              className="px-3 py-1 rounded-full text-xs font-medium text-indigo-600 dark:text-cyan-300 hover:bg-white dark:hover:bg-gray-800 transition cursor-pointer flex items-center gap-1.5"
+            >
+              <Mail className="w-3.5 h-3.5" />
+              <span>Contact</span>
+            </button>
+          </nav>
 
           {/* Right: Consolidated Command Dock (XP, Notifications, Theme, Design Studio, Profile) */}
           <div className="flex items-center gap-1.5 sm:gap-2">

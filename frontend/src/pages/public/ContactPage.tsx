@@ -1,39 +1,43 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
-  Sparkles,
   ArrowRight,
   Mail,
-  MessageSquare,
-  Building,
+  BookOpen,
+  Sparkles,
   CheckCircle2,
-  Clock,
-  ShieldCheck,
   Send,
-  HelpCircle,
   ChevronDown,
-  Globe,
-  Terminal,
-  Zap,
   Menu,
-  X
+  X,
+  AlertCircle,
+  GraduationCap,
 } from 'lucide-react';
 
 import { StudentUser } from '../../types';
 import { UserResponse } from '../../services/api/authApi';
+import { ServiceHealthCheck } from '../../utils/adminLogic';
 
 export interface ContactPageProps {
   currentStudent?: StudentUser | null;
   currentUser?: UserResponse | null;
-  serviceHealth?: any;
+  serviceHealth?: ServiceHealthCheck[];
   onNavigate: (page: string, params?: Record<string, string>) => void;
   onSwitchToTeacher: () => void;
   onSwitchToAdmin: () => void;
   onEnterPortal?: () => void;
 }
 
+interface SubmissionReceipt {
+  referenceId: string;
+  senderEmail: string;
+  subject: string;
+  emailDelivered: boolean;
+}
+
 export const ContactPage: React.FC<ContactPageProps> = ({
   currentStudent,
   currentUser,
+  serviceHealth = [],
   onNavigate,
   onSwitchToTeacher,
   onSwitchToAdmin,
@@ -77,43 +81,95 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   const [formData, setFormData] = useState({
     name: effectiveStudent?.name || '',
     email: effectiveStudent?.email || '',
-    category: 'admissions',
+    category: 'courses',
     subject: '',
     message: '',
   });
 
-  const [submitted, setSubmitted] = useState(false);
+  const [receipt, setReceipt] = useState<SubmissionReceipt | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const healthyCount = serviceHealth.filter((s) => s.status === 'healthy').length;
+  const totalServices = serviceHealth.length;
+  const allServicesHealthy = totalServices === 0 || healthyCount === totalServices;
+
+  const focusContactForm = (categoryValue?: string) => {
+    if (categoryValue) {
+      setFormData((prev) => ({ ...prev, category: categoryValue }));
+    }
+    setReceipt(null);
+    setTimeout(() => {
+      nameInputRef.current?.focus();
+      nameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 50);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name || !formData.email || !formData.message) return;
+    setSubmitError(null);
+
+    const trimmedName = formData.name.trim();
+    const trimmedEmail = formData.email.trim();
+    const trimmedSubject = formData.subject.trim() || 'Learnova Contact Inquiry';
+    const trimmedMessage = formData.message.trim();
+
+    if (!trimmedName || !trimmedEmail || !trimmedMessage) {
+      setSubmitError('Please fill in your name, email address, and message.');
+      return;
+    }
 
     setIsSubmitting(true);
-    setTimeout(() => {
+    try {
+      const apiRes = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: trimmedName,
+          email: trimmedEmail,
+          category: formData.category,
+          subject: trimmedSubject,
+          message: trimmedMessage,
+        }),
+      });
+
+      const apiData = await apiRes.json().catch(() => null);
+      if (!apiRes.ok || !apiData?.success) {
+        throw new Error(apiData?.detail || 'Could not send your message right now. Please try again.');
+      }
+
+      setReceipt({
+        referenceId: apiData.referenceId,
+        senderEmail: trimmedEmail,
+        subject: trimmedSubject,
+        emailDelivered: Boolean(apiData.emailDelivered),
+      });
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Unable to submit your message right now. Please try again.');
+    } finally {
       setIsSubmitting(false);
-      setSubmitted(true);
-    }, 450);
+    }
   };
 
   const faqs = [
     {
-      q: 'How does Learnova verify my topic mastery?',
-      a: 'Learnova uses a server-authoritative Bayesian Knowledge Tracing (BKT) engine that dynamically updates your latent mastery probability after every practice and assessment problem, factoring in slip and guess variables.'
+      q: 'How does Learnova track my topic mastery?',
+      a: 'Learnova uses Bayesian Knowledge Tracing (BKT) to calculate your mastery probability across every course topic as you complete diagnostic quizzes, adaptive practice sessions, and final assessments.'
     },
     {
-      q: 'Can university teachers audit and modify course rubrics?',
-      a: 'Yes. The Teacher Studio allows faculty to author questions, review AI-generated candidate items with full human-in-the-loop authorization, and sequence topics using strict acyclic DAG topology.'
+      q: 'How does the Prerequisite Learning Map (DAG) work?',
+      a: 'Each course organizes topics as a Directed Acyclic Graph (DAG). Foundational topics must be mastered first before dependent advanced units unlock, preventing knowledge gaps.'
     },
     {
-      q: 'How do I request institutional or campus-wide access?',
-      a: 'Select "Institutional Licensing & Partnerships" in the contact form or email partnerships@learnova.edu. Our university liaisons will set up single-tenant or multi-tenant SSO configurations for your department.'
+      q: 'What can I do in the AI Simplification Studio?',
+      a: 'Students can break down complex lesson concepts into clear 5-layer explanations or interactive Mermaid visual flowcharts, while teachers can generate and review AI candidate questions in the Teacher Studio.'
     },
     {
-      q: 'What is the policy regarding AI tutor interactions?',
-      a: 'All AI-generated explanations and practice candidates pass through strict safety governance, university faculty approval, and deterministic DAG scope validation to prevent hallucinations.'
+      q: 'How do Student, Teacher, and Admin portals differ?',
+      a: 'Students enroll in courses, follow learning maps, and earn XP/badges. Teachers author courses, topics, lessons, question banks, and assessments. Administrators manage users, roles, system health, and audit logs.'
     }
   ];
 
@@ -313,122 +369,179 @@ export const ContactPage: React.FC<ContactPageProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* CONTACT HERO & FORM SECTION (Expansive Full Width)                        */}
+      {/* CONTACT HERO & FORM SECTION                                               */}
       {/* ========================================================================= */}
       <section className="relative pt-36 sm:pt-44 pb-20 px-6 sm:px-12 lg:px-20 xl:px-28 2xl:px-36 w-full z-10">
         <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-cyan-950/40 border border-cyan-400/30 backdrop-blur-md text-[11px] font-mono text-cyan-300 shadow-[0_0_15px_rgba(34,211,238,0.15)] mb-6">
           <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_6px_#22d3ee]" />
-          <span>DIRECT TRANSMISSION GATEWAY ACTIVE</span>
+          <span>LEARNOVA SUPPORT &amp; INQUIRIES</span>
         </div>
 
         <h1 className="font-sans text-[clamp(1.75rem,3.8vw,3.25rem)] font-bold tracking-tight text-white leading-[1.1] w-full max-w-6xl">
-          Get in Touch with <br />
+          Contact Learnova <br />
           <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-blue-400 to-white">
-            Academic Operations
+            Student &amp; Faculty Support
           </span>
         </h1>
 
         <p className="mt-6 text-base sm:text-xl text-white/70 font-normal leading-relaxed w-full max-w-4xl">
-          Whether you are an inquiring student, a university department exploring institutional licensing, or faculty interested in authoring curriculum, our operations desk is standing by.
+          Need help with course enrollment, BKT mastery tracking, prerequisite learning maps, AI Simplification Studio, or account access? Submit your message below and our team will respond directly to your email.
         </p>
 
-        {/* 2-Column Contact Interface (Expansive Full Width Grid) */}
+        {/* 2-Column Contact Interface */}
         <div className="mt-14 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start w-full">
-          
-          {/* Left Column: Direct Inquiries & Channel Cards (5 cols) */}
+
+          {/* Left Column: Relevant Learnova Support Channels (5 cols) */}
           <div className="lg:col-span-5 space-y-5 w-full">
-            
-            {/* Card 1: Admissions & Students */}
+
+            {/* Card 1: General Support & Feedback */}
             <div className="p-7 rounded-3xl bg-[#060813] border border-white/10 hover:border-cyan-400/40 transition-all duration-300 shadow-[0_8px_25px_rgba(0,0,0,0.4)]">
               <div className="w-12 h-12 rounded-2xl bg-cyan-400/10 border border-cyan-400/30 flex items-center justify-center text-cyan-400 mb-4">
-                <MessageSquare className="w-6 h-6" />
+                <Mail className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-bold text-white mb-1.5">Admissions & Learning Advisory</h3>
+              <h3 className="text-lg font-bold text-white mb-1.5">Platform Support &amp; Feedback</h3>
               <p className="text-sm text-white/60 leading-relaxed mb-4">
-                Questions regarding enrollment, diagnostic evaluations, or personalized study plans.
+                Send account inquiries, bug reports, or platform feedback securely through our private support desk.
               </p>
-              <a href="mailto:admissions@learnova.edu" className="text-xs font-mono text-cyan-400 hover:text-cyan-300 flex items-center gap-2 transition">
-                <span>admissions@learnova.edu</span>
+              <button
+                type="button"
+                onClick={() => focusContactForm('support')}
+                className="text-xs font-mono text-cyan-400 hover:text-cyan-300 flex items-center gap-2 transition cursor-pointer"
+              >
+                <span>Write Support Inquiry</span>
                 <ArrowRight className="w-3.5 h-3.5" />
-              </a>
+              </button>
             </div>
 
-            {/* Card 2: Faculty & Research */}
+            {/* Card 2: Courses & Learning Map Support */}
             <div className="p-7 rounded-3xl bg-[#060813] border border-white/10 hover:border-blue-400/40 transition-all duration-300 shadow-[0_8px_25px_rgba(0,0,0,0.4)]">
               <div className="w-12 h-12 rounded-2xl bg-blue-400/10 border border-blue-400/30 flex items-center justify-center text-blue-400 mb-4">
-                <Building className="w-6 h-6" />
+                <BookOpen className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-bold text-white mb-1.5">Faculty Studio & Curriculum Research</h3>
+              <h3 className="text-lg font-bold text-white mb-1.5">Courses, BKT Mastery &amp; DAG Map</h3>
               <p className="text-sm text-white/60 leading-relaxed mb-4">
-                Inquiries regarding prerequisite DAG design, BKT calibration, or teaching accreditation.
+                Questions about enrolling in courses, unlocking prerequisite topics, diagnostic assessments, or XP progress.
               </p>
-              <a href="mailto:faculty@learnova.edu" className="text-xs font-mono text-blue-400 hover:text-blue-300 flex items-center gap-2 transition">
-                <span>faculty@learnova.edu</span>
+              <button
+                type="button"
+                onClick={() => onNavigate('landing', { scrollTo: 'curriculum-grid' })}
+                className="text-xs font-mono text-blue-400 hover:text-blue-300 flex items-center gap-2 transition cursor-pointer"
+              >
+                <span>Browse Courses</span>
                 <ArrowRight className="w-3.5 h-3.5" />
-              </a>
+              </button>
             </div>
 
-            {/* Card 3: Technical & Enterprise */}
+            {/* Card 3: Teacher Studio & AI Simplification */}
             <div className="p-7 rounded-3xl bg-[#060813] border border-white/10 hover:border-amber-400/40 transition-all duration-300 shadow-[0_8px_25px_rgba(0,0,0,0.4)]">
               <div className="w-12 h-12 rounded-2xl bg-amber-400/10 border border-amber-400/30 flex items-center justify-center text-amber-400 mb-4">
-                <ShieldCheck className="w-6 h-6" />
+                <GraduationCap className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-bold text-white mb-1.5">Institutional Licensing & Security</h3>
+              <h3 className="text-lg font-bold text-white mb-1.5">Teacher Studio &amp; AI Studio</h3>
               <p className="text-sm text-white/60 leading-relaxed mb-4">
-                Single sign-on, enterprise governance, and university cluster deployments.
+                Assistance with course authoring, Question Bank review, prerequisite rules, or AI lesson simplification.
               </p>
-              <a href="mailto:partnerships@learnova.edu" className="text-xs font-mono text-amber-400 hover:text-amber-300 flex items-center gap-2 transition">
-                <span>partnerships@learnova.edu</span>
+              <button
+                type="button"
+                onClick={onSwitchToTeacher}
+                className="text-xs font-mono text-amber-400 hover:text-amber-300 flex items-center gap-2 transition cursor-pointer"
+              >
+                <span>Open Teacher Studio</span>
                 <ArrowRight className="w-3.5 h-3.5" />
-              </a>
+              </button>
             </div>
 
-            {/* System Status Pill */}
+            {/* Platform Status Pill */}
             <div className="p-4 rounded-2xl bg-[#04060E] border border-white/5 flex items-center justify-between text-xs text-white/60 font-mono">
               <div className="flex items-center gap-2.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]" />
-                <span>All Clusters Operational</span>
+                <span
+                  className={`w-2.5 h-2.5 rounded-full animate-pulse ${
+                    allServicesHealthy
+                      ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]'
+                      : 'bg-amber-400 shadow-[0_0_8px_#fbbf24]'
+                  }`}
+                />
+                <span>
+                  {totalServices > 0
+                    ? `${healthyCount}/${totalServices} Services Healthy`
+                    : 'Learnova Support Online'}
+                </span>
               </div>
-              <span>Response: &lt; 4 Hours</span>
+              <span>Private &amp; Encrypted</span>
             </div>
           </div>
 
-          {/* Right Column: High-Tech Contact Form (7 cols) */}
+          {/* Right Column: Functional Contact Form (7 cols) */}
           <div className="lg:col-span-7 p-8 sm:p-10 rounded-3xl bg-gradient-to-b from-[#090D1C] to-[#04060E] border border-white/15 backdrop-blur-xl shadow-[0_15px_40px_rgba(0,0,0,0.6)] w-full">
-            {submitted ? (
-              <div className="py-16 text-center space-y-4 animate-fade-in">
+            {receipt ? (
+              <div className="py-12 text-center space-y-5 animate-fade-in">
                 <div className="w-16 h-16 rounded-full bg-cyan-400/10 border border-cyan-400/30 mx-auto flex items-center justify-center text-cyan-400 shadow-[0_0_30px_rgba(34,211,238,0.2)]">
                   <CheckCircle2 className="w-8 h-8" />
                 </div>
-                <h3 className="text-2xl sm:text-3xl font-bold text-white">Transmission Confirmed</h3>
-                <p className="text-sm sm:text-base text-white/70 max-w-md mx-auto leading-relaxed">
-                  Your inquiry has been encrypted and routed to the corresponding academic department. A faculty liaison or technical engineer will respond to <span className="text-cyan-300 font-mono font-semibold">{formData.email}</span> within 4 hours.
+
+                <div>
+                  <span className="text-[11px] font-mono text-cyan-300 uppercase tracking-widest">
+                    Reference: {receipt.referenceId}
+                  </span>
+                  <h3 className="text-2xl sm:text-3xl font-bold text-white mt-1">
+                    {receipt.emailDelivered ? 'Message Sent Successfully' : 'Inquiry Received'}
+                  </h3>
+                </div>
+
+                <p className="text-sm sm:text-base text-white/75 max-w-lg mx-auto leading-relaxed">
+                  {receipt.emailDelivered ? (
+                    <>
+                      Thank you! Your message has been delivered to the Learnova support team. We will reply to{' '}
+                      <span className="text-cyan-300 font-mono font-semibold">{receipt.senderEmail}</span> shortly.
+                    </>
+                  ) : (
+                    <>
+                      Your inquiry ({receipt.referenceId}) has been recorded by the Learnova support desk. Our team will review it and follow up at{' '}
+                      <span className="text-cyan-300 font-mono font-semibold">{receipt.senderEmail}</span>.
+                    </>
+                  )}
                 </p>
-                <div className="pt-6">
+
+                <div className="pt-4">
                   <button
                     type="button"
                     onClick={() => {
-                      setSubmitted(false);
+                      setReceipt(null);
                       setFormData({
                         name: effectiveStudent?.name || '',
                         email: effectiveStudent?.email || '',
-                        category: 'admissions',
+                        category: 'courses',
                         subject: '',
                         message: '',
                       });
                     }}
                     className="px-8 py-3 rounded-full border border-white/20 hover:border-white/40 text-xs font-semibold uppercase tracking-wider text-white transition cursor-pointer"
                   >
-                    Send Another Transmission
+                    Send Another Message
                   </button>
                 </div>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-6">
-                <div>
-                  <h3 className="text-2xl font-bold text-white mb-1.5">Direct Departmental Transmission</h3>
-                  <p className="text-xs sm:text-sm text-white/50">Fields marked with an asterisk are required for routing.</p>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-2xl font-bold text-white mb-1">Send a Direct Message</h3>
+                    <p className="text-xs sm:text-sm text-white/55">
+                      Submit your question or feedback directly to the Learnova support team.
+                    </p>
+                  </div>
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/25 text-[11px] font-mono text-cyan-300 shrink-0 self-start">
+                    <Sparkles className="w-3 h-3" />
+                    <span>Support Desk</span>
+                  </div>
                 </div>
+
+                {submitError && (
+                  <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs sm:text-sm text-rose-200 flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <span>{submitError}</span>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   <div className="space-y-2">
@@ -436,9 +549,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                       Your Full Name *
                     </label>
                     <input
+                      ref={nameInputRef}
                       type="text"
                       required
-                      placeholder="e.g. Dr. Eleanor Vance"
+                      placeholder="Enter your full name"
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                       className="w-full px-4 py-3.5 rounded-xl bg-[#03050C] border border-white/10 text-sm text-white placeholder-white/30 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition"
@@ -447,12 +561,12 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
                   <div className="space-y-2">
                     <label className="text-[11px] font-mono text-white/70 uppercase tracking-wider">
-                      Academic / Work Email *
+                      Your Email Address *
                     </label>
                     <input
                       type="email"
                       required
-                      placeholder="e.g. vance@mit.edu"
+                      placeholder="you@example.com"
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                       className="w-full px-4 py-3.5 rounded-xl bg-[#03050C] border border-white/10 text-sm text-white placeholder-white/30 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition"
@@ -462,27 +576,29 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
                 <div className="space-y-2">
                   <label className="text-[11px] font-mono text-white/70 uppercase tracking-wider">
-                    Inquiry Classification
+                    Topic / Category
                   </label>
                   <select
                     value={formData.category}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                     className="w-full px-4 py-3.5 rounded-xl bg-[#03050C] border border-white/10 text-sm text-white focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition cursor-pointer"
                   >
-                    <option value="admissions" className="bg-[#03050C]">Student Admissions & Adaptive Learning Plans</option>
-                    <option value="faculty" className="bg-[#03050C]">Faculty Curriculum Authoring & DAG Research</option>
-                    <option value="enterprise" className="bg-[#03050C]">Institutional Licensing & University Deployments</option>
-                    <option value="support" className="bg-[#03050C]">Technical Infrastructure & Account Security</option>
+                    <option value="courses" className="bg-[#03050C]">Course Enrollment &amp; Prerequisite Learning Map</option>
+                    <option value="mastery" className="bg-[#03050C]">Adaptive Practice, Quizzes &amp; BKT Mastery</option>
+                    <option value="ai_studio" className="bg-[#03050C]">AI Simplification Studio &amp; Lesson Tutor</option>
+                    <option value="teacher" className="bg-[#03050C]">Teacher Studio &amp; Course Authoring</option>
+                    <option value="support" className="bg-[#03050C]">Account Help, Bug Report or Feedback</option>
                   </select>
                 </div>
 
                 <div className="space-y-2">
                   <label className="text-[11px] font-mono text-white/70 uppercase tracking-wider">
-                    Subject Header
+                    Subject *
                   </label>
                   <input
                     type="text"
-                    placeholder="Brief summary of inquiry"
+                    required
+                    placeholder="What is your message about?"
                     value={formData.subject}
                     onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
                     className="w-full px-4 py-3.5 rounded-xl bg-[#03050C] border border-white/10 text-sm text-white placeholder-white/30 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition"
@@ -491,12 +607,12 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
                 <div className="space-y-2">
                   <label className="text-[11px] font-mono text-white/70 uppercase tracking-wider">
-                    Transmission Message *
+                    Message *
                   </label>
                   <textarea
                     required
                     rows={4}
-                    placeholder="Provide detailed context regarding your educational background, curriculum query, or institutional requirements..."
+                    placeholder="Write your question, course inquiry, or feedback for Learnova..."
                     value={formData.message}
                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                     className="w-full px-4 py-3.5 rounded-xl bg-[#03050C] border border-white/10 text-sm text-white placeholder-white/30 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition resize-none"
@@ -509,11 +625,11 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   className="w-full py-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-semibold text-xs uppercase tracking-wider transition-all shadow-[0_0_20px_rgba(34,211,238,0.3)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting ? (
-                    <span>Encrypting & Routing...</span>
+                    <span>Sending Message...</span>
                   ) : (
                     <>
                       <Send className="w-4 h-4" />
-                      <span>Transmit Message</span>
+                      <span>Send Message</span>
                     </>
                   )}
                 </button>
@@ -525,13 +641,13 @@ export const ContactPage: React.FC<ContactPageProps> = ({
       </section>
 
       {/* ========================================================================= */}
-      {/* FREQUENTLY ASKED QUESTIONS (Expansive Full Width 2-Column Grid)            */}
+      {/* FREQUENTLY ASKED QUESTIONS (Relevant to Learnova)                         */}
       {/* ========================================================================= */}
       <section className="relative py-24 px-6 sm:px-12 lg:px-20 xl:px-28 2xl:px-36 w-full z-10 border-t border-white/10">
         <div className="max-w-4xl mb-12">
-          <span className="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">Direct Answers</span>
+          <span className="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">Platform Guide</span>
           <h2 className="font-sans text-[clamp(1.5rem,3vw,2.5rem)] font-bold text-white mt-2 tracking-tight">
-            Frequently Addressed Queries
+            Frequently Asked Questions
           </h2>
         </div>
 
@@ -563,12 +679,12 @@ export const ContactPage: React.FC<ContactPageProps> = ({
       </section>
 
       {/* ========================================================================= */}
-      {/* FOOTER (Full Width)                                                      */}
+      {/* FOOTER (Full Width)                                                       */}
       {/* ========================================================================= */}
       <footer className="relative z-10 border-t border-white/10 px-6 sm:px-12 lg:px-20 xl:px-28 2xl:px-36 py-12 w-full flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/50">
         <div className="flex items-center gap-3">
           <span className="font-bold uppercase tracking-widest text-white">Learnova</span>
-          <span>&copy; {new Date().getFullYear()} University Adaptive Learning & Governance Platform.</span>
+          <span>&copy; {new Date().getFullYear()} Adaptive Learning &amp; Mastery Platform.</span>
         </div>
 
         <div className="flex items-center gap-6">
