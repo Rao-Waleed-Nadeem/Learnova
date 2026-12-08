@@ -682,7 +682,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 SYSTEM
               </span>
               <span className="text-xs text-white font-medium">
-                Directed Acyclic Synaptic Graph
+                Adaptive Learning Architecture
               </span>
             </div>
 
@@ -691,11 +691,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="flex items-center gap-2.5">
                 <span className="text-xs text-cyan-400 font-mono font-bold">01</span>
                 <h3 className="font-sans font-bold text-2xl sm:text-3xl text-white group-hover:text-cyan-300 transition-colors drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
-                  Prerequisite Knowledge DAG
+                  Structured Learning Paths
                 </h3>
               </div>
               <p className="text-xs sm:text-sm text-slate-200 leading-relaxed max-w-md drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
-                Concepts are sequenced mathematically. Foundational topics prevent dead ends, ensuring cognitive readiness before unlocking advanced domains.
+                Topics are organized in clear prerequisite order. Foundational concepts ensure students are fully prepared before unlocking advanced modules.
               </p>
             </div>
 
@@ -704,11 +704,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="flex items-center gap-2.5">
                 <span className="text-xs text-cyan-400 font-mono font-bold">02</span>
                 <h3 className="font-sans font-bold text-2xl sm:text-3xl text-white group-hover:text-cyan-300 transition-colors drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
-                  Bayesian Knowledge Tracing
+                  Adaptive Mastery Tracking
                 </h3>
               </div>
               <p className="text-xs sm:text-sm text-slate-200 leading-relaxed max-w-md drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
-                Server-authoritative evaluations dynamically compute probability of mastery per topic, tailoring adaptive practice to individual cognitive gaps.
+                Interactive diagnostics and practice dynamically measure your topic mastery, tailoring lessons and quizzes to close individual learning gaps.
               </p>
             </div>
 
@@ -981,12 +981,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onClick={scrollToCurriculum}
                 className="p-5 rounded-2xl bg-white/[0.03] border border-white/10 hover:border-cyan-500/50 transition cursor-pointer space-y-2 group"
               >
-                <div className="text-[11px] font-mono text-cyan-400">01 / TOPOLOGY</div>
+                <div className="text-[11px] font-mono text-cyan-400">01 / PROGRESSION</div>
                 <h3 className="font-sans font-bold text-lg text-white group-hover:text-cyan-300 transition-colors">
-                  Knowledge Graph DAG
+                  Guided Learning Paths
                 </h3>
                 <p className="text-xs text-[#94A3B8] leading-relaxed">
-                  Prerequisites are validated using depth-first search cycle detection. Students always learn in prerequisite order.
+                  Topic prerequisites are checked automatically so students progress smoothly through foundational concepts before advancing.
                 </p>
               </div>
 
@@ -996,10 +996,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               >
                 <div className="text-[11px] font-mono text-cyan-400">02 / MASTERY</div>
                 <h3 className="font-sans font-bold text-lg text-white group-hover:text-cyan-300 transition-colors">
-                  Bayesian Tracing
+                  Adaptive Mastery Engine
                 </h3>
                 <p className="text-xs text-[#94A3B8] leading-relaxed">
-                  Real-time probability recalibration guarantees that attempts update mastery authoritatively without browser tampering.
+                  Real-time mastery scoring updates your topic progress accurately after every practice quiz and graded assessment.
                 </p>
               </div>
 
@@ -1054,7 +1054,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </span>
                 <ul className="space-y-1.5 text-xs text-[#94A3B8]">
                   <li><button onClick={onSwitchToTeacher} className="hover:text-white transition cursor-pointer">Teacher Studio</button></li>
-                  <li><button onClick={onSwitchToTeacher} className="hover:text-white transition cursor-pointer">Curriculum DAG Editor</button></li>
+                  <li><button onClick={onSwitchToTeacher} className="hover:text-white transition cursor-pointer">Curriculum &amp; Topic Editor</button></li>
                   <li><button onClick={onSwitchToTeacher} className="hover:text-white transition cursor-pointer">Question Bank</button></li>
                 </ul>
               </div>

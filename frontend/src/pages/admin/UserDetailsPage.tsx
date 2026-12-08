@@ -391,7 +391,7 @@ export const UserDetailsPage: React.FC<UserDetailsPageProps> = ({
               <div className="p-4 rounded-xl bg-gray-50 dark:bg-[#12161F] border border-gray-100 dark:border-gray-800 flex items-center justify-between text-xs">
                 <div>
                   <p className="font-semibold text-gray-900 dark:text-white">Introduction to Computer Science</p>
-                  <p className="text-[11px] text-gray-400">Canonical Syllabus • 5 Topics DAG</p>
+                  <p className="text-[11px] text-gray-400">Canonical Syllabus • 5 Structured Topics</p>
                 </div>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                   Published

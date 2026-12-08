@@ -9,6 +9,7 @@ import {
   Menu,
   X,
   LogOut,
+
   GraduationCap,
   CheckCircle2,
   AlertCircle,
@@ -144,13 +145,12 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
           <div
             key={t.id}
             role="status"
-            className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl border shadow-md text-sm animate-in slide-in-from-top duration-150 ${
-              t.type === 'success'
+            className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl border shadow-md text-sm animate-in slide-in-from-top duration-150 ${t.type === 'success'
                 ? 'bg-[#EAF7F0] text-[#18794E] border-[#18794E]/30'
                 : t.type === 'error'
-                ? 'bg-[#FEF0EF] text-[#B42318] border-[#B42318]/30'
-                : 'bg-[#EFF8FF] text-[#175CD3] border-[#175CD3]/30'
-            }`}
+                  ? 'bg-[#FEF0EF] text-[#B42318] border-[#B42318]/30'
+                  : 'bg-[#EFF8FF] text-[#175CD3] border-[#175CD3]/30'
+              }`}
           >
             <div className="flex items-center gap-2">
               {t.type === 'success' ? (
@@ -175,16 +175,14 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
       {/* DESKTOP COLLAPSIBLE LEFT SIDEBAR (Unified with Student & Admin layouts)     */}
       {/* ========================================================================= */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-40 bg-white dark:bg-[#12161F] border-r border-[#D9DEE7] dark:border-[#2D3545] hidden lg:flex flex-col justify-between transition-all duration-300 ease-in-out ${
-          sidebarCollapsed ? 'w-[72px]' : 'w-64'
-        }`}
+        className={`fixed top-0 bottom-0 left-0 z-40 bg-white dark:bg-[#12161F] border-r border-[#D9DEE7] dark:border-[#2D3545] hidden lg:flex flex-col justify-between transition-all duration-300 ease-in-out ${sidebarCollapsed ? 'w-[72px]' : 'w-64'
+          }`}
       >
         <div className="flex flex-col flex-1 overflow-y-auto">
           {/* Brand Header */}
           <div
-            className={`h-16 flex items-center justify-between border-b border-[#D9DEE7] dark:border-[#2D3545] ${
-              sidebarCollapsed ? 'px-2 justify-center' : 'px-4'
-            }`}
+            className={`h-16 flex items-center justify-between border-b border-[#D9DEE7] dark:border-[#2D3545] ${sidebarCollapsed ? 'px-2 justify-center' : 'px-4'
+              }`}
           >
             <div
               onClick={() => onNavigate('overview')}
@@ -193,9 +191,8 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
               <img
                 src="/learnova-logo.png"
                 alt="Learnova"
-                className={`object-contain shrink-0 transition-transform group-hover:scale-105 ${
-                  sidebarCollapsed ? 'w-7 h-7' : 'h-8 w-auto'
-                }`}
+                className={`object-contain shrink-0 transition-transform group-hover:scale-105 ${sidebarCollapsed ? 'w-7 h-7' : 'h-8 w-auto'
+                  }`}
                 title="Learnova Faculty"
               />
               {!sidebarCollapsed && (
@@ -214,9 +211,8 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
             <button
               type="button"
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className={`text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer ${
-                sidebarCollapsed ? 'p-1 mt-2' : 'p-1.5'
-              }`}
+              className={`text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer ${sidebarCollapsed ? 'p-1 mt-2' : 'p-1.5'
+                }`}
               title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
@@ -239,20 +235,18 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
                   type="button"
                   onClick={() => handleNavClick(item.id)}
                   title={sidebarCollapsed ? item.label : undefined}
-                  className={`w-full group relative flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 cursor-pointer ${
-                    isActive
+                  className={`w-full group relative flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 cursor-pointer ${isActive
                       ? 'bg-[#E8EEFF] dark:bg-indigo-950/60 text-[#2646B8] dark:text-indigo-300 font-bold shadow-2xs'
                       : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800/60 hover:translate-x-0.5'
-                  } ${sidebarCollapsed ? 'justify-center px-0' : ''}`}
+                    } ${sidebarCollapsed ? 'justify-center px-0' : ''}`}
                 >
                   {isActive && <span className="nav-indicator-pill" aria-hidden="true" />}
                   <div className="flex items-center gap-2.5">
                     <Icon
-                      className={`w-4 h-4 shrink-0 transition-colors ${
-                        isActive
+                      className={`w-4 h-4 shrink-0 transition-colors ${isActive
                           ? 'text-[#2646B8] dark:text-indigo-400'
                           : 'text-gray-400 dark:text-gray-400 group-hover:text-gray-900 dark:group-hover:text-white'
-                      }`}
+                        }`}
                     />
                     {!sidebarCollapsed && <span>{item.label}</span>}
                   </div>
@@ -270,14 +264,12 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
         {/* Sidebar Footer: Profile Card & Sign Out */}
         <div className="p-3 border-t border-[#D9DEE7] dark:border-[#2D3545]">
           <div
-            className={`p-2 rounded-xl bg-gray-50/70 dark:bg-[#1C212B] border border-gray-200 dark:border-gray-800 flex items-center justify-between ${
-              sidebarCollapsed ? 'justify-center p-1.5' : ''
-            }`}
+            className={`p-2 rounded-xl bg-gray-50/70 dark:bg-[#1C212B] border border-gray-200 dark:border-gray-800 flex items-center justify-between ${sidebarCollapsed ? 'justify-center p-1.5' : ''
+              }`}
           >
             <div
-              className={`flex items-center gap-2.5 min-w-0 ${
-                sidebarCollapsed ? 'justify-center' : ''
-              }`}
+              className={`flex items-center gap-2.5 min-w-0 ${sidebarCollapsed ? 'justify-center' : ''
+                }`}
             >
               <div className="w-8 h-8 rounded-full bg-[#E8EEFF] dark:bg-indigo-950/60 text-[#2646B8] dark:text-indigo-300 flex items-center justify-center font-bold text-xs border border-[#2646B8]/20 dark:border-indigo-700/40 shrink-0">
                 {userInitials}
@@ -344,11 +336,10 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
                   <button
                     key={item.id}
                     onClick={() => handleNavClick(item.id)}
-                    className={`w-full flex items-center justify-between p-3 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                      isActive
+                    className={`w-full flex items-center justify-between p-3 rounded-xl text-xs font-semibold transition cursor-pointer ${isActive
                         ? 'bg-[#E8EEFF] dark:bg-indigo-950/60 text-[#2646B8] dark:text-indigo-300'
                         : 'text-[#5B6472] dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center gap-2.5">
                       <Icon className="w-4 h-4 shrink-0" />
@@ -392,9 +383,8 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
       {/* MAIN CONTENT VIEWPORT & TOP DEDICATED BREADCRUMB HEADER                   */}
       {/* ========================================================================= */}
       <div
-        className={`flex-1 transition-all duration-300 ease-in-out flex flex-col min-h-screen ${
-          sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-64'
-        }`}
+        className={`flex-1 transition-all duration-300 ease-in-out flex flex-col min-h-screen ${sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-64'
+          }`}
       >
         {/* Top Header Bar */}
         <header className="sticky top-0 z-30 h-16 frosted-header px-4 sm:px-6 flex items-center justify-between gap-4 border-b border-[#D9DEE7] dark:border-[#2D3545]">
@@ -535,12 +525,12 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
               </div>
               <div>
                 <h4 className="font-semibold text-[#1F2937] dark:text-white text-sm mb-1">
-                  Prerequisite Graph (DAG Rules)
+                  Prerequisite Learning Rules
                 </h4>
                 <p>
-                  Topics form a Directed Acyclic Graph. The prerequisite manager mathematically
-                  prevents self-dependencies and circular chains. Downstream topics cannot unlock
-                  until foundational prerequisites are completed by students.
+                  Topics follow a structured prerequisite sequence. The prerequisite manager
+                  prevents self-dependencies and circular chains so downstream topics unlock only
+                  after foundational prerequisites are completed by students.
                 </p>
               </div>
               <div>

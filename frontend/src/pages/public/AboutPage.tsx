@@ -276,7 +276,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
         </h1>
 
         <p className="mt-8 text-base sm:text-lg lg:text-xl text-white/70 font-normal leading-relaxed w-full max-w-5xl">
-          Learnova was founded to dismantle the rigid, one-size-fits-all model of modern education. By synthesizing <span className="text-white font-medium">Bayesian Knowledge Tracing</span> with <span className="text-white font-medium">Directed Acyclic Prerequisite Graphs</span>, we create personalized cognitive pathways that adapt to every student in real time.
+          Learnova was founded to dismantle the rigid, one-size-fits-all model of modern education. By combining <span className="text-white font-medium">Adaptive Mastery Tracking</span> with <span className="text-white font-medium">Structured Learning Paths</span>, we create personalized study pathways that adapt to every student in real time.
         </p>
 
         {/* Expansive Full-Width Telemetry Stats Bar */}
@@ -284,12 +284,12 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           <div className="p-4 border-r border-white/5">
             <span className="text-xs font-mono text-cyan-400 tracking-wider uppercase">Mastery Precision</span>
             <div className="text-2xl sm:text-4xl font-bold text-white mt-2">99.8%</div>
-            <p className="text-xs text-white/40 mt-1.5">BKT probabilistic certainty</p>
+            <p className="text-xs text-white/40 mt-1.5">Real-time adaptive mastery tracking</p>
           </div>
           <div className="p-4 border-r border-white/5">
-            <span className="text-xs font-mono text-cyan-400 tracking-wider uppercase">Prerequisite Engine</span>
-            <div className="text-2xl sm:text-4xl font-bold text-white mt-2">0 Cycles</div>
-            <p className="text-xs text-white/40 mt-1.5">Strict DAG topological order</p>
+            <span className="text-xs font-mono text-cyan-400 tracking-wider uppercase">Learning Structure</span>
+            <div className="text-2xl sm:text-4xl font-bold text-white mt-2">Step-by-Step</div>
+            <p className="text-xs text-white/40 mt-1.5">Guided prerequisite progression</p>
           </div>
           <div className="p-4 border-r border-white/5">
             <span className="text-xs font-mono text-cyan-400 tracking-wider uppercase">Faculty Rigor</span>
@@ -327,10 +327,10 @@ export const AboutPage: React.FC<AboutPageProps> = ({
               </div>
               <span className="text-xs font-mono text-cyan-400 uppercase tracking-wider">Pillar 01</span>
               <h3 className="font-sans text-2xl font-bold text-white mt-2 mb-4 group-hover:text-cyan-300 transition-colors">
-                Bayesian Knowledge Tracing
+                Adaptive Mastery Tracking
               </h3>
               <p className="text-sm sm:text-base text-white/60 leading-relaxed">
-                Our BKT inference engine dynamically calculates the probability that a student has genuinely mastered a concept versus guessed correctly. As you solve questions, your cognitive state updates in real time.
+                Our adaptive mastery engine evaluates how well a student understands each concept through quizzes and practice, dynamically adjusting difficulty and feedback in real time.
               </p>
             </div>
           </div>
@@ -343,10 +343,10 @@ export const AboutPage: React.FC<AboutPageProps> = ({
               </div>
               <span className="text-xs font-mono text-blue-400 uppercase tracking-wider">Pillar 02</span>
               <h3 className="font-sans text-2xl font-bold text-white mt-2 mb-4 group-hover:text-blue-300 transition-colors">
-                Directed Acyclic Graphs (DAG)
+                Structured Learning Paths
               </h3>
               <p className="text-sm sm:text-base text-white/60 leading-relaxed">
-                Knowledge is a network, not a straight line. Our DAG topological engine prevents cognitive dead ends by strictly sequencing foundational concepts before unlocking advanced domains, ensuring solid foundations.
+                Learning works best with strong foundations. Our prerequisite engine organizes topics in a logical sequence so foundational concepts are mastered before unlocking advanced lessons.
               </p>
             </div>
           </div>
@@ -413,12 +413,12 @@ export const AboutPage: React.FC<AboutPageProps> = ({
             </h3>
 
             {[
-              'Zero Hallucination AI Sandbox: LLM answers verified by professors',
+              'AI Simplification Studio: Clear explanations and diagrams for tough lessons',
               'Server-Authoritative Evaluation: Tamper-proof test results',
-              'Mathematical DAG Validation: Instant circular dependency detection',
-              'Bayesian Slip & Guess Calibration: Robust anti-cheat metrics',
+              'Prerequisite Validation: Clear, conflict-free topic sequencing',
+              'Adaptive Assessment Calibration: Accurate mastery & progress tracking',
               'Multi-Role Governance: Admin, Teacher, and Student RBAC security',
-              'Gamification Ledger: Idempotent XP transactions and cryptographic badges'
+              'Gamification Ledger: Idempotent XP transactions and earned badges'
             ].map((feature, idx) => (
               <div key={idx} className="flex items-start gap-3.5 p-3.5 rounded-xl bg-white/[0.02] border border-white/5 hover:border-white/15 transition-colors">
                 <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />

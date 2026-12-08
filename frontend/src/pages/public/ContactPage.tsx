@@ -157,11 +157,11 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   const faqs = [
     {
       q: 'How does Learnova track my topic mastery?',
-      a: 'Learnova uses Bayesian Knowledge Tracing (BKT) to calculate your mastery probability across every course topic as you complete diagnostic quizzes, adaptive practice sessions, and final assessments.'
+      a: 'Learnova calculates your mastery progress across every course topic as you complete diagnostic quizzes, adaptive practice sessions, and final assessments.'
     },
     {
-      q: 'How does the Prerequisite Learning Map (DAG) work?',
-      a: 'Each course organizes topics as a Directed Acyclic Graph (DAG). Foundational topics must be mastered first before dependent advanced units unlock, preventing knowledge gaps.'
+      q: 'How does the Prerequisite Learning Map work?',
+      a: 'Each course organizes topics in a clear prerequisite sequence. Foundational topics must be mastered first before dependent advanced units unlock, preventing learning gaps.'
     },
     {
       q: 'What can I do in the AI Simplification Studio?',
@@ -385,7 +385,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
         </h1>
 
         <p className="mt-6 text-base sm:text-xl text-white/70 font-normal leading-relaxed w-full max-w-4xl">
-          Need help with course enrollment, BKT mastery tracking, prerequisite learning maps, AI Simplification Studio, or account access? Submit your message below and our team will respond directly to your email.
+          Need help with course enrollment, mastery tracking, prerequisite learning maps, AI Simplification Studio, or account access? Submit your message below and our team will respond directly to your email.
         </p>
 
         {/* 2-Column Contact Interface */}
@@ -418,7 +418,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
               <div className="w-12 h-12 rounded-2xl bg-blue-400/10 border border-blue-400/30 flex items-center justify-center text-blue-400 mb-4">
                 <BookOpen className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-bold text-white mb-1.5">Courses, BKT Mastery &amp; DAG Map</h3>
+              <h3 className="text-lg font-bold text-white mb-1.5">Courses, Mastery &amp; Learning Map</h3>
               <p className="text-sm text-white/60 leading-relaxed mb-4">
                 Questions about enrolling in courses, unlocking prerequisite topics, diagnostic assessments, or XP progress.
               </p>
@@ -584,7 +584,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                     className="w-full px-4 py-3.5 rounded-xl bg-[#03050C] border border-white/10 text-sm text-white focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition cursor-pointer"
                   >
                     <option value="courses" className="bg-[#03050C]">Course Enrollment &amp; Prerequisite Learning Map</option>
-                    <option value="mastery" className="bg-[#03050C]">Adaptive Practice, Quizzes &amp; BKT Mastery</option>
+                    <option value="mastery" className="bg-[#03050C]">Adaptive Practice, Quizzes &amp; Mastery</option>
                     <option value="ai_studio" className="bg-[#03050C]">AI Simplification Studio &amp; Lesson Tutor</option>
                     <option value="teacher" className="bg-[#03050C]">Teacher Studio &amp; Course Authoring</option>
                     <option value="support" className="bg-[#03050C]">Account Help, Bug Report or Feedback</option>

@@ -147,7 +147,7 @@ const TiltCard: React.FC<TiltCardProps> = ({
               {avgThreshold}%
             </span>
             <span className="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider block">
-              BKT Goal
+              Mastery Goal
             </span>
           </div>
         </div>
@@ -276,7 +276,7 @@ export const CourseCarousel: React.FC<CourseCarouselProps> = ({
             Canonical Academic Curriculum
           </h3>
           <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Directed Acyclic Graphs with Bayesian Knowledge Tracing benchmarks.
+            Structured prerequisite learning paths with adaptive mastery benchmarks.
           </p>
         </div>
 

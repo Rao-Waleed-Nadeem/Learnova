@@ -134,7 +134,7 @@ export const RolesAccessPage: React.FC<RolesAccessPageProps> = ({
             <div className="space-y-2 text-xs text-gray-600 dark:text-gray-300">
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Authors curriculum units, topics, & DAG prerequisites</span>
+                <span>Authors curriculum units, topics, &amp; course prerequisites</span>
               </div>
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
