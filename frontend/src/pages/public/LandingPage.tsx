@@ -161,6 +161,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   } : null);
 
   const rawRole = currentUser?.role || (currentStudent ? 'student' : null);
+  const isLoggedIn = Boolean(currentUser || effectiveStudent);
   const portalLabel =
     rawRole === 'teacher'
       ? 'Teacher Portal'
@@ -652,7 +653,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="mt-8 flex flex-wrap items-center gap-4">
               <button
                 type="button"
-                onClick={() => onNavigate(effectiveStudent ? 'dashboard' : 'register')}
+                onClick={() => onNavigate(isLoggedIn ? 'dashboard' : 'register')}
                 className="px-8 py-3.5 rounded-full bg-blue-600 hover:bg-blue-500 border border-blue-400/40 text-white font-semibold text-sm transition-all duration-300 backdrop-blur-md shadow-[0_0_25px_rgba(37,99,235,0.4)] flex items-center gap-2 cursor-pointer group"
               >
                 <span>Get Started</span>
@@ -700,7 +701,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             {/* Row 2 */}
-            <div className="space-y-1.5 group cursor-pointer" onClick={() => onNavigate(effectiveStudent ? 'progress' : 'sign_in')}>
+            <div className="space-y-1.5 group cursor-pointer" onClick={() => onNavigate(isLoggedIn ? (effectiveStudent ? 'progress' : 'dashboard') : 'sign_in')}>
               <div className="flex items-center gap-2.5">
                 <span className="text-xs text-cyan-400 font-mono font-bold">02</span>
                 <h3 className="font-sans font-bold text-2xl sm:text-3xl text-white group-hover:text-cyan-300 transition-colors drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
@@ -764,7 +765,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('register')}
+                onClick={() => onNavigate(isLoggedIn ? 'dashboard' : 'register')}
                 className="px-7 py-3.5 rounded-full border border-white/20 hover:border-white/50 bg-white/[0.05] hover:bg-white/[0.12] text-white font-medium text-sm transition cursor-pointer backdrop-blur-md shadow-[0_2px_12px_rgba(0,0,0,0.6)]"
               >
                 Start Free Trial
@@ -839,6 +840,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           onNavigate('course_map', { courseId: course.id });
                         } else if (effectiveStudent && onEnrollCourse) {
                           onEnrollCourse(course.id);
+                        } else if (isLoggedIn) {
+                          onNavigate('dashboard');
                         } else {
                           onNavigate('sign_in', { courseId: course.id });
                         }
@@ -861,6 +864,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           onNavigate('course_map', { courseId: course.id });
                         } else if (effectiveStudent && onEnrollCourse) {
                           onEnrollCourse(course.id);
+                        } else if (isLoggedIn) {
+                          onNavigate('dashboard');
                         } else {
                           onNavigate('sign_in', { courseId: course.id });
                         }
@@ -878,6 +883,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           onNavigate('course_map', { courseId: course.id });
                         } else if (effectiveStudent && onEnrollCourse) {
                           onEnrollCourse(course.id);
+                        } else if (isLoggedIn) {
+                          onNavigate('dashboard');
                         } else {
                           onNavigate('sign_in', { courseId: course.id });
                         }
@@ -991,7 +998,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
 
               <div
-                onClick={() => onNavigate(effectiveStudent ? 'progress' : 'sign_in')}
+                onClick={() => onNavigate(isLoggedIn ? (effectiveStudent ? 'progress' : 'dashboard') : 'sign_in')}
                 className="p-5 rounded-2xl bg-white/[0.03] border border-white/10 hover:border-cyan-500/50 transition cursor-pointer space-y-2 group"
               >
                 <div className="text-[11px] font-mono text-cyan-400">02 / MASTERY</div>

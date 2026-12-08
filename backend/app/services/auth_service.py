@@ -50,9 +50,13 @@ def set_refresh_token_cookie(response: Response, refresh_token: str) -> None:
 
 def clear_refresh_token_cookie(response: Response) -> None:
     """Clear the HttpOnly refresh token cookie."""
+    secure_cookie = settings.ENVIRONMENT.lower() not in ("development", "test", "testing")
     response.delete_cookie(
         key=REFRESH_COOKIE_NAME,
         path=REFRESH_COOKIE_PATH,
+        httponly=True,
+        secure=secure_cookie,
+        samesite="lax",
     )
 
 
@@ -565,6 +569,10 @@ def logout_session(
             return
 
     if current_user:
+        db.query(UserSession).filter(
+            UserSession.user_id == current_user.id,
+            UserSession.is_revoked == False,
+        ).update({"is_revoked": True})
         log_audit_event(
             db=db,
             action="auth.logout",

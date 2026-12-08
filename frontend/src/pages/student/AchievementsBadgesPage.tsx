@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Badge, GamificationProfile } from '../../types';
+import { Badge, Challenge, GamificationProfile } from '../../types';
 import {
   Award,
   Lock,
@@ -18,12 +18,14 @@ import { StudentNavigationPage } from '../../components/student/StudentLayout';
 
 interface AchievementsBadgesPageProps {
   badges: Badge[];
+  challenges?: Challenge[];
   gamificationProfile: GamificationProfile;
   onNavigate: (page: StudentNavigationPage, params?: Record<string, string>) => void;
 }
 
 export const AchievementsBadgesPage: React.FC<AchievementsBadgesPageProps> = ({
   badges,
+  challenges = [],
   gamificationProfile,
   onNavigate,
 }) => {
@@ -200,6 +202,86 @@ export const AchievementsBadgesPage: React.FC<AchievementsBadgesPageProps> = ({
           </div>
         ))}
       </div>
+
+      {/* Learning Challenges Section */}
+      {challenges.length > 0 && (
+        <div className="space-y-4 pt-2">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 dark:text-white tracking-tight">
+                Learning Challenges
+              </h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                {challenges.filter((c) => c.isCompleted).length} of {challenges.length} challenges completed
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {challenges.map((ch) => {
+              const pct = ch.targetValue > 0 ? Math.min(100, Math.round((ch.currentProgress / ch.targetValue) * 100)) : 0;
+              return (
+                <div
+                  key={ch.id}
+                  className={`interactive-card p-6 rounded-2xl border transition-all flex flex-col justify-between ${
+                    ch.isCompleted
+                      ? 'bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border-emerald-200 dark:border-emerald-800/80 shadow-xs'
+                      : 'bg-white/80 dark:bg-[#181C24]/80 border-gray-200/80 dark:border-gray-800/80'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                        +{ch.xpReward} XP
+                      </span>
+                      {ch.isCompleted ? (
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Completed
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400">
+                          In Progress
+                        </span>
+                      )}
+                    </div>
+
+                    <h3 className="text-base font-bold text-gray-900 dark:text-white mb-1.5">
+                      {ch.title}
+                    </h3>
+                    <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed mb-4">
+                      {ch.description}
+                    </p>
+                  </div>
+
+                  <div className="pt-3 border-t border-gray-100 dark:border-gray-800 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-semibold">
+                      <span className="text-gray-500 dark:text-gray-400">Progress</span>
+                      <span className="text-gray-800 dark:text-gray-200">
+                        {Math.min(ch.currentProgress, ch.targetValue)} / {ch.targetValue}
+                      </span>
+                    </div>
+                    <div className="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-1.5 overflow-hidden">
+                      <div
+                        className={`h-1.5 rounded-full transition-all duration-300 ${
+                          ch.isCompleted ? 'bg-emerald-500' : 'bg-indigo-600'
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    {ch.completedAt && (
+                      <div className="flex items-center gap-1.5 text-[11px] text-emerald-600 dark:text-emerald-400 pt-1">
+                        <Calendar className="w-3.5 h-3.5" />
+                        <span>Completed {new Date(ch.completedAt).toLocaleDateString()}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Badge Details Modal */}
       {selectedBadge && (

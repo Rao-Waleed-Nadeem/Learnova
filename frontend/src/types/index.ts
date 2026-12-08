@@ -245,6 +245,19 @@ export interface Badge {
   isUnlocked: boolean;
 }
 
+export interface Challenge {
+  id: string;
+  title: string;
+  description: string;
+  xpReward: number;
+  challengeType: string;
+  targetValue: number;
+  currentProgress: number;
+  isCompleted: boolean;
+  completedAt?: string;
+  expiresAt?: string;
+}
+
 export interface LeaderboardEntry {
   rank: number;
   studentId: string;

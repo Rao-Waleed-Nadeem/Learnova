@@ -6,21 +6,23 @@ import {
   Sparkles,
   ClipboardCheck,
   BarChart3,
+  User,
   Menu,
   X,
+  Bell,
   LogOut,
   GraduationCap,
-  CheckCircle2,
-  AlertCircle,
   HelpCircle,
   Sun,
   Moon,
   ChevronRight,
   ChevronLeft,
   ArrowRightLeft,
+  Palette,
 } from 'lucide-react';
 import { DesignStudioWidget } from '../ui/DesignStudioWidget';
 import { AppFooter } from '../ui/AppFooter';
+import { Avatar } from '../ui/Avatar';
 import { useTheme } from '../../context/ThemeContext';
 
 export type NavigationPage =
@@ -35,7 +37,8 @@ export type NavigationPage =
   | 'ai_review'
   | 'assessments'
   | 'assessment_editor'
-  | 'analytics';
+  | 'analytics'
+  | 'profile';
 
 export interface ToastMessage {
   id: string;
@@ -54,7 +57,7 @@ interface TeacherLayoutProps {
   onNavigate: (page: NavigationPage, params?: Record<string, string>) => void;
   selectedCourseId?: string;
   selectedCourseTitle?: string;
-  teacherUser?: { name: string; email: string; department?: string };
+  teacherUser?: { name: string; email: string; department?: string; avatar?: string };
   onSignOut?: () => void;
   onSwitchPortal?: (portal: 'student' | 'admin' | 'public') => void;
   onSwitchToPublic?: () => void;
@@ -70,14 +73,15 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
   teacherUser,
   onSignOut,
   onSwitchPortal,
-  onSwitchToPublic,
   breadcrumbs = [],
-  toasts,
+  toasts = [],
   onDismissToast,
   children,
 }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [designStudioOpen, setDesignStudioOpen] = useState(false);
   const { actualTheme, setTheme } = useTheme();
@@ -125,6 +129,12 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
       icon: BarChart3,
       activeMatches: ['analytics'],
     },
+    {
+      id: 'profile' as NavigationPage,
+      label: 'Profile',
+      icon: User,
+      activeMatches: ['profile'],
+    },
   ];
 
   const handleNavClick = (page: NavigationPage) => {
@@ -132,104 +142,95 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
     setMobileMenuOpen(false);
   };
 
-  const userInitials = teacherUser?.name
-    ? teacherUser.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()
-    : 'ER';
+  const displayName = teacherUser?.name || 'Elena Rostova';
+  const displayEmail = teacherUser?.email || 'teacher@learnova.edu';
+  const displayDepartment = teacherUser?.department || 'Computer Science';
+  const userInitials = displayName
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[#F5F7FA] dark:bg-[#0F1218] text-[#1F2937] dark:text-[#F3F4F6] flex font-sans">
-      {/* Toast Notification Stack */}
-      <div className="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            role="status"
-            className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl border shadow-md text-sm animate-in slide-in-from-top duration-150 ${
-              t.type === 'success'
-                ? 'bg-[#EAF7F0] text-[#18794E] border-[#18794E]/30'
-                : t.type === 'error'
-                ? 'bg-[#FEF0EF] text-[#B42318] border-[#B42318]/30'
-                : 'bg-[#EFF8FF] text-[#175CD3] border-[#175CD3]/30'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              {t.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 shrink-0" />
-              )}
-              <span className="font-medium">{t.message}</span>
-            </div>
-            <button
-              onClick={() => onDismissToast(t.id)}
-              className="text-current opacity-70 hover:opacity-100 p-0.5 cursor-pointer"
-              aria-label="Dismiss notification"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        ))}
-      </div>
+    <div className="min-h-screen bg-[#F5F7FA] dark:bg-[#0F1218] text-[#1F2937] dark:text-[#F3F4F6] flex">
+      {/* Mobile Drawer Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden backdrop-blur-xs"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
 
-      {/* ========================================================================= */}
-      {/* DESKTOP COLLAPSIBLE LEFT SIDEBAR (Unified with Student & Admin layouts)     */}
-      {/* ========================================================================= */}
+      {/* Desktop & Mobile Sidebar (Unified with Student Portal design) */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-40 bg-white dark:bg-[#12161F] border-r border-[#D9DEE7] dark:border-[#2D3545] hidden lg:flex flex-col justify-between transition-all duration-300 ease-in-out ${
-          sidebarCollapsed ? 'w-[72px]' : 'w-64'
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 bg-white dark:bg-[#181C24] border-r border-[#D9DEE7] dark:border-[#2D3545] flex flex-col justify-between transition-all duration-300 ease-in-out lg:translate-x-0 w-64 ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        } ${sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-64'}`}
       >
-        <div className="flex flex-col flex-1 overflow-y-auto">
-          {/* Brand Header */}
+        {/* Desktop Collapse Toggle Straddling Right Border */}
+        <button
+          type="button"
+          onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+          className="hidden lg:flex absolute -right-3 top-5 z-50 w-6 h-6 items-center justify-center rounded-full bg-white dark:bg-[#181C24] border border-[#D9DEE7] dark:border-[#2D3545] text-gray-500 hover:text-indigo-600 dark:text-gray-400 dark:hover:text-indigo-300 hover:border-indigo-300 dark:hover:border-indigo-700 shadow-xs hover:shadow-sm transition cursor-pointer"
+          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {sidebarCollapsed ? (
+            <ChevronRight className="w-3.5 h-3.5" />
+          ) : (
+            <ChevronLeft className="w-3.5 h-3.5" />
+          )}
+        </button>
+
+        {/* Brand & Portal Label */}
+        <div className="overflow-y-auto">
           <div
-            className={`h-16 flex items-center justify-between border-b border-[#D9DEE7] dark:border-[#2D3545] ${
-              sidebarCollapsed ? 'px-2 justify-center' : 'px-4'
+            className={`h-16 border-b border-[#D9DEE7] dark:border-[#2D3545] flex items-center transition-all duration-200 ${
+              sidebarCollapsed ? 'justify-between px-4 lg:justify-center lg:px-0' : 'justify-between px-4'
             }`}
           >
             <div
               onClick={() => onNavigate('overview')}
               className="flex items-center gap-2.5 overflow-hidden cursor-pointer group"
+              title="Learnova Teacher Portal"
             >
-              <img
-                src="/learnova-logo.png"
-                alt="Learnova"
-                className={`object-contain shrink-0 transition-transform group-hover:scale-105 ${
-                  sidebarCollapsed ? 'w-7 h-7' : 'h-8 w-auto'
+              <div
+                className={`flex items-center justify-center rounded-xl shrink-0 bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100/80 dark:border-indigo-900/50 transition-all ${
+                  sidebarCollapsed ? 'w-10 h-10' : 'w-9 h-9'
                 }`}
-                title="Learnova Faculty"
-              />
+              >
+                <img
+                  src="/learnova-icon.png"
+                  alt="Learnova"
+                  className="w-7 h-7 object-contain transition-transform group-hover:scale-105"
+                />
+              </div>
               {!sidebarCollapsed && (
                 <div className="min-w-0">
                   <span className="font-bold text-base text-gray-900 dark:text-white tracking-tight block truncate">
                     Learnova
                   </span>
-                  <span className="block text-[10px] font-bold text-[#3156D3] dark:text-indigo-400 uppercase tracking-wider">
+                  <span className="block text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
                     Teacher Portal
                   </span>
                 </div>
               )}
             </div>
 
-            {/* Collapse Toggle */}
+            {/* Mobile Close Button */}
             <button
               type="button"
-              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className={`text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer ${
-                sidebarCollapsed ? 'p-1 mt-2' : 'p-1.5'
-              }`}
-              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              onClick={() => setMobileMenuOpen(false)}
+              className="lg:hidden p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 rounded"
+              aria-label="Close sidebar menu"
             >
-              {sidebarCollapsed ? (
-                <ChevronRight className="w-4 h-4" />
-              ) : (
-                <ChevronLeft className="w-4 h-4" />
-              )}
+              <X className="w-5 h-5" />
             </button>
           </div>
 
           {/* Navigation Links */}
-          <nav className="p-3 space-y-1" aria-label="Faculty Navigation">
+          <nav className="p-3 space-y-1" aria-label="Faculty primary navigation">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = item.activeMatches.includes(currentPage);
@@ -239,25 +240,25 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
                   type="button"
                   onClick={() => handleNavClick(item.id)}
                   title={sidebarCollapsed ? item.label : undefined}
-                  className={`w-full group relative flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 cursor-pointer ${
+                  className={`w-full group relative flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 cursor-pointer ${
                     isActive
-                      ? 'bg-[#E8EEFF] dark:bg-indigo-950/60 text-[#2646B8] dark:text-indigo-300 font-bold shadow-2xs'
-                      : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800/60 hover:translate-x-0.5'
+                      ? 'bg-[#E8EEFF] dark:bg-indigo-950/40 text-[#2646B8] dark:text-indigo-300 font-semibold shadow-2xs'
+                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:translate-x-0.5'
                   } ${sidebarCollapsed ? 'justify-center px-0' : ''}`}
                 >
                   {isActive && <span className="nav-indicator-pill" aria-hidden="true" />}
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-3 min-w-0">
                     <Icon
                       className={`w-4 h-4 shrink-0 transition-colors ${
                         isActive
                           ? 'text-[#2646B8] dark:text-indigo-400'
-                          : 'text-gray-400 dark:text-gray-400 group-hover:text-gray-900 dark:group-hover:text-white'
+                          : 'text-gray-500 dark:text-gray-400 group-hover:text-gray-900 dark:group-hover:text-white'
                       }`}
                     />
-                    {!sidebarCollapsed && <span>{item.label}</span>}
+                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                   </div>
                   {!sidebarCollapsed && item.badge && (
-                    <span className="text-[9px] font-bold bg-[#FFF5D6] text-[#946200] px-1.5 py-0.5 rounded border border-[#946200]/20 ml-0.5">
+                    <span className="text-[10px] font-bold bg-[#FFF5D6] dark:bg-amber-950/40 text-[#946200] dark:text-amber-300 px-1.5 py-0.5 rounded border border-[#946200]/20 dark:border-amber-800/40 ml-1 shrink-0">
                       {item.badge}
                     </span>
                   )}
@@ -267,32 +268,41 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
           </nav>
         </div>
 
-        {/* Sidebar Footer: Profile Card & Sign Out */}
-        <div className="p-3 border-t border-[#D9DEE7] dark:border-[#2D3545]">
+        {/* Sidebar Footer: Profile Quick Menu */}
+        <div className="p-3 border-t border-[#D9DEE7] dark:border-[#2D3545] space-y-2">
           <div
-            className={`p-2 rounded-xl bg-gray-50/70 dark:bg-[#1C212B] border border-gray-200 dark:border-gray-800 flex items-center justify-between ${
+            className={`p-2.5 rounded-xl bg-gray-50/70 dark:bg-[#1C212B] border border-gray-200 dark:border-gray-800 flex items-center justify-between ${
               sidebarCollapsed ? 'justify-center p-1.5' : ''
             }`}
           >
-            <div
-              className={`flex items-center gap-2.5 min-w-0 ${
+            <button
+              type="button"
+              onClick={() => handleNavClick('profile')}
+              className={`flex items-center gap-2.5 min-w-0 text-left hover:opacity-80 transition cursor-pointer ${
                 sidebarCollapsed ? 'justify-center' : ''
               }`}
+              title="View profile and settings"
             >
-              <div className="w-8 h-8 rounded-full bg-[#E8EEFF] dark:bg-indigo-950/60 text-[#2646B8] dark:text-indigo-300 flex items-center justify-center font-bold text-xs border border-[#2646B8]/20 dark:border-indigo-700/40 shrink-0">
-                {userInitials}
+              <div className="relative">
+                <Avatar
+                  src={teacherUser?.avatar}
+                  name={displayName}
+                  fallbackText={userInitials}
+                  className="w-8 h-8 rounded-full bg-indigo-600 text-white font-bold text-xs shrink-0 shadow-xs"
+                />
+                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#181C24]" />
               </div>
               {!sidebarCollapsed && (
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
-                    {teacherUser?.name || 'Elena Rostova'}
+                    {displayName}
                   </p>
-                  <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate">
-                    {teacherUser?.department || teacherUser?.email || 'Computer Science'}
+                  <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+                    {displayDepartment}
                   </p>
                 </div>
               )}
-            </div>
+            </button>
 
             {!sidebarCollapsed && onSignOut && (
               <button
@@ -309,96 +319,15 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
         </div>
       </aside>
 
-      {/* ========================================================================= */}
-      {/* MOBILE NAVIGATION DRAWER                                                  */}
-      {/* ========================================================================= */}
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/10 dark:bg-black/25 backdrop-blur-xs lg:hidden flex"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-72 bg-white dark:bg-[#181C24] h-full shadow-2xl flex flex-col p-4 animate-in slide-in-from-left duration-200 border-r border-gray-200 dark:border-gray-800">
-            <div className="flex items-center justify-between pb-4 border-b border-gray-200 dark:border-gray-800">
-              <div className="flex items-center gap-2.5">
-                <img src="/learnova-logo.png" alt="Learnova" className="h-7 w-auto object-contain" />
-                <div>
-                  <p className="font-bold text-sm text-[#1F2937] dark:text-white">Learnova</p>
-                  <p className="text-[11px] text-[#3156D3] dark:text-indigo-400 font-semibold">Teacher Portal</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 text-[#5B6472] dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg cursor-pointer"
-                aria-label="Close menu"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <nav className="flex-1 py-4 flex flex-col gap-1 overflow-y-auto">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = item.activeMatches.includes(currentPage);
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => handleNavClick(item.id)}
-                    className={`w-full flex items-center justify-between p-3 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                      isActive
-                        ? 'bg-[#E8EEFF] dark:bg-indigo-950/60 text-[#2646B8] dark:text-indigo-300'
-                        : 'text-[#5B6472] dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span>{item.label}</span>
-                    </div>
-                    {item.badge && (
-                      <span className="text-[10px] font-bold bg-[#FFF5D6] text-[#946200] px-1.5 py-0.5 rounded border border-[#946200]/20">
-                        {item.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="pt-4 border-t border-gray-200 dark:border-gray-800 space-y-3">
-              <div className="p-3 rounded-xl bg-gray-50 dark:bg-[#1C212B] border border-gray-200 dark:border-gray-800">
-                <p className="font-bold text-xs text-gray-900 dark:text-white">{teacherUser?.name || 'Elena Rostova'}</p>
-                <p className="text-[11px] text-gray-500 dark:text-gray-400">{teacherUser?.department || teacherUser?.email || 'Computer Science'}</p>
-              </div>
-              {onSignOut && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onSignOut();
-                  }}
-                  className="w-full flex items-center justify-center gap-2 p-2 rounded-xl text-xs font-bold text-rose-600 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>Sign Out</span>
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="flex-1" onClick={() => setMobileMenuOpen(false)} />
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MAIN CONTENT VIEWPORT & TOP DEDICATED BREADCRUMB HEADER                   */}
-      {/* ========================================================================= */}
+      {/* Main App Container */}
       <div
         className={`flex-1 transition-all duration-300 ease-in-out flex flex-col min-h-screen ${
           sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-64'
         }`}
       >
-        {/* Top Header Bar */}
-        <header className="sticky top-0 z-30 h-16 frosted-header px-4 sm:px-6 flex items-center justify-between gap-4 border-b border-[#D9DEE7] dark:border-[#2D3545]">
-          {/* Left: Mobile hamburger & clean spacious Breadcrumb trail */}
+        {/* Global Teacher Header (Unified with Student Portal design) */}
+        <header className="sticky top-0 z-30 h-16 frosted-header px-4 sm:px-6 flex items-center justify-between gap-4">
+          {/* Left: Mobile Menu Toggle & Breadcrumbs */}
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -409,7 +338,7 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
               <Menu className="w-5 h-5" />
             </button>
 
-            {/* Breadcrumb Path Tree */}
+            {/* Breadcrumb Path */}
             <nav className="flex items-center text-xs sm:text-sm text-gray-500 dark:text-gray-400 truncate" aria-label="Breadcrumb">
               <button
                 type="button"
@@ -425,7 +354,7 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
                     <button
                       type="button"
                       onClick={() => onNavigate(crumb.page!, crumb.params)}
-                      className="hover:text-indigo-600 dark:hover:text-indigo-400 font-medium truncate"
+                      className="hover:text-indigo-600 dark:hover:text-indigo-400 truncate"
                     >
                       {crumb.label}
                     </button>
@@ -439,13 +368,13 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
             </nav>
           </div>
 
-          {/* Right Header Command Dock */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right: Consolidated Command Dock (Governance Pill, Notifications, Theme, Design Studio, Help, Profile) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {onSwitchPortal && (
               <button
                 type="button"
                 onClick={() => onSwitchPortal('student')}
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-indigo-600 dark:hover:text-indigo-400 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-white dark:hover:bg-gray-800 transition cursor-pointer"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-indigo-600 dark:hover:text-indigo-400 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-white dark:hover:bg-gray-800 transition cursor-pointer"
                 title="Switch to Student Portal"
               >
                 <ArrowRightLeft className="w-3.5 h-3.5" />
@@ -453,38 +382,194 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
               </button>
             )}
 
+            <button
+              type="button"
+              onClick={() => onNavigate('ai_review')}
+              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition text-xs font-bold cursor-pointer"
+              title="Open AI Candidate Review Queue"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              <span>AI Governance</span>
+            </button>
+
+            {/* Utility Capsule Dock */}
             <div className="command-dock">
-              {/* Appearance Mode Toggle */}
+              {/* Notifications Popover Toggle */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowNotifications(!showNotifications);
+                    setShowProfileMenu(false);
+                  }}
+                  className="p-1.5 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white rounded-full hover:bg-white dark:hover:bg-gray-800 relative transition cursor-pointer"
+                  aria-label="Notifications"
+                  aria-expanded={showNotifications}
+                >
+                  <Bell className="w-4 h-4" />
+                  <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-indigo-600 ring-2 ring-white dark:ring-[#181C24]" />
+                </button>
+
+                {showNotifications && (
+                  <div className="absolute right-0 mt-2 w-72 bg-white dark:bg-[#181C24] border border-[#D9DEE7] dark:border-[#2D3545] rounded-2xl shadow-xl p-3 z-50 text-xs">
+                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100 dark:border-gray-800 font-bold text-gray-900 dark:text-white">
+                      <span>Notifications</span>
+                      <span className="text-[10px] text-indigo-600 font-medium">2 updates</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="p-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/50">
+                        <p className="font-semibold text-amber-900 dark:text-amber-200">AI Review Queue</p>
+                        <p className="text-[11px] text-gray-600 dark:text-gray-300">Quarantined AI candidates ready for review</p>
+                      </div>
+                      <div className="p-2 rounded-lg bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700">
+                        <p className="font-semibold text-gray-800 dark:text-gray-200">Cohort Analytics</p>
+                        <p className="text-[11px] text-gray-600 dark:text-gray-300">Updated BKT mastery metrics available</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Theme Toggle Button */}
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="p-1.5 rounded-full text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white dark:hover:bg-gray-800 transition cursor-pointer"
+                className="p-1.5 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white rounded-full hover:bg-white dark:hover:bg-gray-800 transition cursor-pointer"
                 aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
                 title="Toggle appearance mode"
               >
-                {isDark ? (
-                  <Sun className="w-4 h-4 text-amber-400" />
-                ) : (
-                  <Moon className="w-4 h-4 text-gray-600" />
-                )}
+                {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
               </button>
 
-              {/* Documentation Guide Modal Button */}
+              {/* Design Studio Trigger */}
+              <button
+                type="button"
+                data-design-studio-trigger="true"
+                onClick={() => setDesignStudioOpen((prev) => !prev)}
+                className={`p-1.5 rounded-full transition cursor-pointer ${
+                  designStudioOpen
+                    ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 shadow-xs'
+                    : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white dark:hover:bg-gray-800'
+                }`}
+                aria-label="Toggle Design Studio"
+                aria-expanded={designStudioOpen}
+                aria-controls="design-studio-dialog"
+                title="Design Studio (Palettes & Fonts)"
+              >
+                <Palette className="w-4 h-4 text-indigo-600 dark:text-indigo-400 pointer-events-none" />
+              </button>
+
+              {/* Faculty Guide Modal Button */}
               <button
                 type="button"
                 onClick={() => setHelpModalOpen(true)}
-                className="p-1.5 rounded-full text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white dark:hover:bg-gray-800 transition cursor-pointer"
+                className="p-1.5 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white rounded-full hover:bg-white dark:hover:bg-gray-800 transition cursor-pointer"
                 aria-label="Faculty guide & help"
                 title="Faculty System Guide"
               >
-                <HelpCircle className="w-4 h-4 text-[#3156D3] dark:text-indigo-400" />
+                <HelpCircle className="w-4 h-4" />
               </button>
+
+              <div className="w-px h-4 bg-gray-200 dark:bg-gray-700 mx-0.5" />
+
+              {/* Profile Avatar Menu (Top-Right Section matching Student Portal) */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(!showProfileMenu);
+                    setShowNotifications(false);
+                  }}
+                  className="w-7 h-7 rounded-full flex items-center justify-center ring-1 ring-transparent hover:ring-indigo-400 transition cursor-pointer"
+                  aria-label="User menu"
+                >
+                  <Avatar
+                    src={teacherUser?.avatar}
+                    name={displayName}
+                    fallbackText={userInitials}
+                    className="w-8 h-8 rounded-full bg-indigo-600 text-white font-bold text-xs"
+                  />
+                </button>
+
+                {showProfileMenu && (
+                  <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-[#181C24] border border-[#D9DEE7] dark:border-[#2D3545] rounded-xl shadow-xl py-1 z-50 text-xs">
+                    <div className="px-3 py-2 border-b border-gray-100 dark:border-gray-800">
+                      <p className="font-bold text-gray-900 dark:text-white truncate">{displayName}</p>
+                      <p className="text-gray-500 truncate">{displayEmail}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        onNavigate('profile');
+                      }}
+                      className="w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2 cursor-pointer"
+                    >
+                      <User className="w-3.5 h-3.5 text-gray-500" />
+                      <span>Profile & Settings</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        onNavigate('ai_review');
+                      }}
+                      className="w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2 cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      <span>AI Review Queue</span>
+                    </button>
+                    {onSignOut && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowProfileMenu(false);
+                          onSignOut();
+                        }}
+                        className="w-full text-left px-3 py-2 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 flex items-center gap-2 border-t border-gray-100 dark:border-gray-800 cursor-pointer"
+                      >
+                        <LogOut className="w-3.5 h-3.5 text-rose-500" />
+                        <span>Sign Out</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </header>
 
-        {/* Main Content Area */}
-        <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl w-full mx-auto overflow-x-hidden">
+        {/* Global Toast Alerts */}
+        {toasts.length > 0 && (
+          <div className="fixed bottom-5 right-5 z-50 space-y-2 max-w-sm w-full pointer-events-none">
+            {toasts.map((toast) => (
+              <div
+                key={toast.id}
+                role="status"
+                className={`p-3.5 rounded-xl shadow-lg border text-sm font-medium flex items-center justify-between gap-3 pointer-events-auto transition-all ${
+                  toast.type === 'success'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/90 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100'
+                    : toast.type === 'error'
+                    ? 'bg-rose-50 dark:bg-rose-950/90 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-100'
+                    : 'bg-blue-50 dark:bg-blue-950/90 border-blue-300 dark:border-blue-700 text-blue-900 dark:text-blue-100'
+                }`}
+              >
+                <span>{toast.message}</span>
+                <button
+                  type="button"
+                  onClick={() => onDismissToast(toast.id)}
+                  className="opacity-60 hover:opacity-100 cursor-pointer"
+                  aria-label="Dismiss notification"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Page Content Outlet */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto overflow-x-hidden">
           <div className="view-enter-animation">
             {children}
           </div>
@@ -511,7 +596,7 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
           <div className="bg-white dark:bg-[#181C24] rounded-2xl max-w-2xl w-full p-6 shadow-xl border border-[#D9DEE7] dark:border-[#2D3545] max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-[#D9DEE7] dark:border-[#2D3545]">
               <div className="flex items-center gap-2">
-                <GraduationCap className="w-5 h-5 text-[#3156D3]" />
+                <GraduationCap className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
                 <h3 className="text-base font-bold text-[#1F2937] dark:text-white">
                   Learnova Teacher Portal - System Guide
                 </h3>
@@ -557,7 +642,7 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
             <div className="pt-3 border-t border-[#D9DEE7] dark:border-[#2D3545] flex justify-end">
               <button
                 onClick={() => setHelpModalOpen(false)}
-                className="bg-[#3156D3] text-white px-4 py-2 rounded-lg font-medium text-xs hover:bg-[#2646B8] cursor-pointer"
+                className="bg-indigo-600 text-white px-4 py-2 rounded-lg font-medium text-xs hover:bg-indigo-700 cursor-pointer"
               >
                 Got it
               </button>

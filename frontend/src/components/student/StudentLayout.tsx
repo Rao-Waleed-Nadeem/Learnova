@@ -103,6 +103,7 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
     { id: 'progress' as StudentNavigationPage, label: 'Progress', icon: BarChart2 },
     { id: 'achievements' as StudentNavigationPage, label: 'Achievements', icon: Award },
     { id: 'leaderboard' as StudentNavigationPage, label: 'Leaderboard', icon: Trophy },
+    { id: 'profile' as StudentNavigationPage, label: 'Profile', icon: User },
   ];
 
   const handleNavClick = (page: StudentNavigationPage) => {
@@ -122,26 +123,48 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
 
       {/* Desktop & Mobile Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 bg-white dark:bg-[#181C24] border-r border-[#D9DEE7] dark:border-[#2D3545] flex flex-col justify-between transition-all duration-300 ease-in-out lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 bg-white dark:bg-[#181C24] border-r border-[#D9DEE7] dark:border-[#2D3545] flex flex-col justify-between transition-all duration-300 ease-in-out lg:translate-x-0 w-64 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        } ${sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-64 w-64'}`}
+        } ${sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-64'}`}
       >
+        {/* Desktop Collapse Toggle Straddling Right Border */}
+        <button
+          type="button"
+          onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+          className="hidden lg:flex absolute -right-3 top-5 z-50 w-6 h-6 items-center justify-center rounded-full bg-white dark:bg-[#181C24] border border-[#D9DEE7] dark:border-[#2D3545] text-gray-500 hover:text-indigo-600 dark:text-gray-400 dark:hover:text-indigo-300 hover:border-indigo-300 dark:hover:border-indigo-700 shadow-xs hover:shadow-sm transition cursor-pointer"
+          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {sidebarCollapsed ? (
+            <ChevronRight className="w-3.5 h-3.5" />
+          ) : (
+            <ChevronLeft className="w-3.5 h-3.5" />
+          )}
+        </button>
+
         {/* Brand & Portal Label */}
         <div>
           <div
-            className={`h-16 border-b border-[#D9DEE7] dark:border-[#2D3545] flex items-center justify-between transition-all duration-200 ${
-              sidebarCollapsed ? 'px-2' : 'px-4'
+            className={`h-16 border-b border-[#D9DEE7] dark:border-[#2D3545] flex items-center transition-all duration-200 ${
+              sidebarCollapsed ? 'justify-between px-4 lg:justify-center lg:px-0' : 'justify-between px-4'
             }`}
           >
-            <div className="flex items-center gap-2.5 overflow-hidden">
-              <img
-                src="/learnova-logo.png"
-                alt="Learnova"
-                className={`object-contain shrink-0 ${
-                  sidebarCollapsed ? 'w-7 h-7' : 'h-8 w-auto'
+            <div
+              onClick={() => onNavigate('dashboard')}
+              className="flex items-center gap-2.5 overflow-hidden cursor-pointer group"
+              title="Learnova Student Portal"
+            >
+              <div
+                className={`flex items-center justify-center rounded-xl shrink-0 bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100/80 dark:border-indigo-900/50 transition-all ${
+                  sidebarCollapsed ? 'w-10 h-10' : 'w-9 h-9'
                 }`}
-                title="Learnova Student Portal"
-              />
+              >
+                <img
+                  src="/learnova-icon.png"
+                  alt="Learnova"
+                  className="w-7 h-7 object-contain transition-transform group-hover:scale-105"
+                />
+              </div>
               {!sidebarCollapsed && (
                 <div className="min-w-0">
                   <span className="font-bold text-base text-gray-900 dark:text-white tracking-tight block truncate">
@@ -153,23 +176,6 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
                 </div>
               )}
             </div>
-
-            {/* Desktop Collapse Toggle */}
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className={`hidden lg:flex text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer ${
-                sidebarCollapsed ? 'p-1' : 'p-1.5'
-              }`}
-              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            >
-              {sidebarCollapsed ? (
-                <ChevronRight className="w-4 h-4" />
-              ) : (
-                <ChevronLeft className="w-4 h-4" />
-              )}
-            </button>
 
             {/* Mobile Close Button */}
             <button
@@ -362,7 +368,10 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setShowNotifications(!showNotifications)}
+                  onClick={() => {
+                    setShowNotifications(!showNotifications);
+                    setShowProfileMenu(false);
+                  }}
                   className="p-1.5 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white rounded-full hover:bg-white dark:hover:bg-gray-800 relative transition cursor-pointer"
                   aria-label="Notifications"
                   aria-expanded={showNotifications}
@@ -429,7 +438,10 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setShowProfileMenu(!showProfileMenu)}
+                  onClick={() => {
+                    setShowProfileMenu(!showProfileMenu);
+                    setShowNotifications(false);
+                  }}
                   className="w-7 h-7 rounded-full flex items-center justify-center ring-1 ring-transparent hover:ring-indigo-400 transition cursor-pointer"
                   aria-label="User menu"
                 >

@@ -1,11 +1,14 @@
 """Unit and integration tests for authentication endpoints."""
 
+import uuid
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
 from app.models.role import Role
+from app.models.security_audit_event import SecurityAuditEvent
 from app.models.session import UserSession
 from app.models.user import User
 
@@ -258,4 +261,47 @@ def test_google_auth_existing_user_login(client_with_db: TestClient) -> None:
     assert data["user"]["email"] == "existing.google@learnova.edu"
     assert data["user"]["role"] == "student"
     assert "access_token" in data
+
+
+def test_logout_with_bearer_only_revokes_sessions_and_logs_audit(
+    client_with_db: TestClient,
+    db_session: Session,
+) -> None:
+    """Logout with Bearer token and no refresh cookie must resolve caller, revoke active sessions, and audit logout."""
+    reg_res = client_with_db.post(
+        "/api/v1/auth/register",
+        json={"email": "bearerlogout@example.com", "password": "Password123!", "full_name": "Bearer Logout"},
+    )
+    assert reg_res.status_code == 201
+    token = reg_res.json()["access_token"]
+    user_id = uuid.UUID(reg_res.json()["user"]["id"])
+
+    # Clear cookies so only the Authorization Bearer header is sent
+    client_with_db.cookies.clear()
+    logout_res = client_with_db.post(
+        "/api/v1/auth/logout",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert logout_res.status_code == 200
+
+    # Active UserSession rows for this user must now be revoked
+    active_sessions = (
+        db_session.query(UserSession)
+        .filter(UserSession.user_id == user_id, UserSession.is_revoked.is_(False))
+        .all()
+    )
+    assert len(active_sessions) == 0
+
+    # SecurityAuditEvent for auth.logout must record the actor_email
+    audit = (
+        db_session.query(SecurityAuditEvent)
+        .filter(
+            SecurityAuditEvent.action == "auth.logout",
+            SecurityAuditEvent.actor_email == "bearerlogout@example.com",
+        )
+        .first()
+    )
+    assert audit is not None
+    assert audit.outcome == "SUCCESS"
+
 

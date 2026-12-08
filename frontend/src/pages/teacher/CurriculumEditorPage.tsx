@@ -172,6 +172,20 @@ export const CurriculumEditorPage: React.FC<CurriculumEditorPageProps> = ({
     setIsAssessmentDrawerOpen(false);
   };
 
+  const handleDetachAssessment = (assessment: Assessment, targetTopic: Topic) => {
+    if (!onSaveAssessment) {
+      onNotify('error', 'Unable to detach assessment.');
+      return;
+    }
+    const updated: Assessment = {
+      ...assessment,
+      topicId: '',
+      updatedAt: new Date().toISOString(),
+    };
+    onSaveAssessment(updated);
+    onNotify('success', `Assessment "${assessment.title}" removed from topic "${targetTopic.title}".`);
+  };
+
   // Handlers for PC File Upload Modal
   const handleOpenUploadModal = (l: Lesson) => {
     setUploadTargetLesson(l);
@@ -696,6 +710,19 @@ export const CurriculumEditorPage: React.FC<CurriculumEditorPageProps> = ({
                                     <span className="text-[10px] text-gray-500">
                                       {a.questionIds?.length || 0}Q
                                     </span>
+                                    {onSaveAssessment && (
+                                      <button
+                                        type="button"
+                                        title="Remove from topic"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleDetachAssessment(a, t);
+                                        }}
+                                        className="p-0.5 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition cursor-pointer"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
                                   </div>
                                 </div>
                               ))}
@@ -870,15 +897,30 @@ export const CurriculumEditorPage: React.FC<CurriculumEditorPageProps> = ({
                                 {a.type} • {a.questionIds?.length || 0} questions
                               </p>
                             </div>
-                            <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                                a.status === 'published'
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                  : 'bg-amber-50 text-amber-700 border border-amber-200'
-                              }`}
-                            >
-                              {a.status}
-                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                                  a.status === 'published'
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                }`}
+                              >
+                                {a.status}
+                              </span>
+                              {onSaveAssessment && (
+                                <button
+                                  type="button"
+                                  title="Remove from topic"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDetachAssessment(a, currentTopic);
+                                  }}
+                                  className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </div>
                         ))}
                     </div>

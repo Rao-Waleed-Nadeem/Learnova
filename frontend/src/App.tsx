@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   TeacherLayout,
   NavigationPage as TeacherNavigationPage,
@@ -10,8 +10,20 @@ import {
   pushHistoryState,
   replaceHistoryState,
   AppRouteState,
+  PortalMode,
 } from './services/routerService';
-import { authApi, mapUserResponseToStudentUser, UserResponse } from './services/api/authApi';
+import {
+  authApi,
+  mapUserResponseToStudentUser,
+  UserResponse,
+  TOKEN_STORAGE_KEY,
+  USER_STORAGE_KEY,
+} from './services/api/authApi';
+import {
+  resolveAuthorizedRoute,
+  getDefaultRouteForRole,
+  isAuthOnlyPage,
+} from './utils/sessionGuard';
 import {
   coursesApi,
   mapBackendCourseToCourse,
@@ -26,6 +38,7 @@ import {
   gamificationApi,
   mapBackendProfileToProfile,
   mapBackendBadgeToBadge,
+  mapBackendChallengeToChallenge,
   mapBackendXPToXPEvent,
   mapBackendLeaderboardToLeaderboard,
 } from './services/api/gamificationApi';
@@ -61,6 +74,7 @@ import {
   GamificationProfile,
   XPEvent,
   Badge,
+  Challenge,
   LeaderboardEntry,
   StudentAssessmentResult,
 } from './types';
@@ -78,6 +92,7 @@ import { AIReviewPage } from './pages/teacher/AIReviewPage';
 import { AssessmentsPage } from './pages/teacher/AssessmentsPage';
 import { AssessmentEditorPage } from './pages/teacher/AssessmentEditorPage';
 import { AnalyticsPage } from './pages/teacher/AnalyticsPage';
+import { TeacherProfilePage, TeacherProfileData } from './pages/teacher/TeacherProfilePage';
 
 // Student Portal Components & 18 Pages
 import {
@@ -178,6 +193,10 @@ export default function App() {
 
   // Session & Authentication State
   const [currentUserAccount, setCurrentUserAccount] = useState<UserResponse | null>(() => authApi.getStoredUser());
+  const currentUserRef = useRef<UserResponse | null>(currentUserAccount);
+  useEffect(() => {
+    currentUserRef.current = currentUserAccount;
+  }, [currentUserAccount]);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     return Boolean(authApi.getAccessToken() || authApi.getStoredUser());
   });
@@ -236,49 +255,68 @@ export default function App() {
         handlePublicNavigate('landing', { scrollTo: 'curriculum-grid', ...(params || {}) });
       }
     } else if (targetPage === 'sign_in' || targetPage === 'register') {
-      setPortalMode('student');
-      setStudentPage(targetPage as StudentNavigationPage);
+      if (currentUserAccount) {
+        const home = getDefaultRouteForRole(currentUserAccount.role);
+        applyResolvedRoute(home.portal, home.page, undefined, 'replace');
+      } else {
+        applyResolvedRoute('student', targetPage, params, 'push');
+      }
     } else if (targetPage === 'teacher_portal') {
       if (currentUserAccount && (currentUserAccount.role === 'teacher' || currentUserAccount.role === 'administrator')) {
-        setPortalMode('teacher');
-        setTeacherPage('overview');
+        applyResolvedRoute('teacher', 'overview', undefined, 'push');
+      } else if (currentUserAccount) {
+        const home = getDefaultRouteForRole(currentUserAccount.role);
+        applyResolvedRoute(home.portal, home.page, undefined, 'replace');
+        notify('info', 'Your account role does not have access to the Teacher Portal.');
       } else {
-        setPortalMode('student');
-        setStudentPage('sign_in');
+        applyResolvedRoute('student', 'sign_in', undefined, 'push');
         notify('info', 'Please sign in with your teacher credentials to access the Teacher Portal.');
       }
     } else if (targetPage === 'admin_portal') {
       if (currentUserAccount && currentUserAccount.role === 'administrator') {
-        setPortalMode('admin');
-        setAdminPage('dashboard');
+        applyResolvedRoute('admin', 'dashboard', undefined, 'push');
+      } else if (currentUserAccount) {
+        const home = getDefaultRouteForRole(currentUserAccount.role);
+        applyResolvedRoute(home.portal, home.page, undefined, 'replace');
+        notify('info', 'Your account role does not have access to the Administrator Portal.');
       } else {
-        setPortalMode('student');
-        setStudentPage('sign_in');
+        applyResolvedRoute('student', 'sign_in', undefined, 'push');
         notify('info', 'Please sign in with your administrator credentials to access the Administrator Portal.');
       }
     } else if (targetPage === 'dashboard') {
       if (currentUserAccount?.role === 'teacher') {
-        setPortalMode('teacher');
-        setTeacherPage('overview');
+        applyResolvedRoute('teacher', 'overview', undefined, 'push');
       } else if (currentUserAccount?.role === 'administrator') {
-        setPortalMode('admin');
-        setAdminPage('dashboard');
+        applyResolvedRoute('admin', 'dashboard', undefined, 'push');
+      } else if (currentUserAccount?.role === 'student') {
+        applyResolvedRoute('student', 'dashboard', undefined, 'push');
       } else {
-        setPortalMode('student');
-        setStudentPage('dashboard');
+        applyResolvedRoute('student', 'sign_in', undefined, 'push');
+      }
+    } else if (targetPage === 'profile') {
+      if (currentUserAccount?.role === 'teacher') {
+        applyResolvedRoute('teacher', 'profile', undefined, 'push');
+      } else if (currentUserAccount?.role === 'administrator') {
+        applyResolvedRoute('admin', 'profile', undefined, 'push');
+      } else if (currentUserAccount?.role === 'student') {
+        applyResolvedRoute('student', 'profile', undefined, 'push');
+      } else {
+        applyResolvedRoute('student', 'sign_in', undefined, 'push');
       }
     } else if (
       targetPage === 'my_learning' ||
       targetPage === 'course_map' ||
       targetPage === 'progress' ||
       targetPage === 'leaderboard' ||
-      targetPage === 'achievements' ||
-      targetPage === 'profile'
+      targetPage === 'achievements'
     ) {
-      setPortalMode('student');
-      setStudentPage(targetPage as StudentNavigationPage);
-      if (params) {
-        setStudentNavParams(params);
+      if (currentUserAccount && currentUserAccount.role !== 'student') {
+        const home = getDefaultRouteForRole(currentUserAccount.role);
+        applyResolvedRoute(home.portal, home.page, undefined, 'replace');
+      } else if (!currentUserAccount) {
+        applyResolvedRoute('student', 'sign_in', undefined, 'push');
+      } else {
+        applyResolvedRoute('student', targetPage, params, 'push');
       }
     } else {
       handlePublicNavigate('landing', params);
@@ -341,6 +379,36 @@ export default function App() {
     if (initialRoute?.portal === 'admin') return initialRoute.params || {};
     return {};
   });
+
+  const applyResolvedRoute = (
+    portal: PortalMode,
+    page: string,
+    params?: Record<string, string>,
+    historyMode: 'push' | 'replace' = 'replace'
+  ) => {
+    setPortalModeState(portal);
+    storage.setPersistedPortalMode(portal);
+
+    if (portal === 'public') {
+      setPublicPage(page as PublicNavigationPage);
+      setPublicNavParams(params || {});
+    } else if (portal === 'student') {
+      setStudentPage(page as StudentNavigationPage);
+      setStudentNavParams(params || {});
+    } else if (portal === 'teacher') {
+      setTeacherPage(page as TeacherNavigationPage);
+      setTeacherNavParams(params || {});
+    } else if (portal === 'admin') {
+      setAdminPage(page as AdminNavigationPage);
+      setAdminNavParams(params || {});
+    }
+
+    if (historyMode === 'push') {
+      pushHistoryState(portal, page, params);
+    } else {
+      replaceHistoryState(portal, page, params);
+    }
+  };
   const [allUsers, setAllUsers] = useState<UserAccount[]>(() => storage.getUsers());
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>(() => storage.getAuditEvents());
   const [serviceHealth, setServiceHealth] = useState<ServiceHealthCheck[]>(() => storage.getServiceHealth());
@@ -364,6 +432,7 @@ export default function App() {
   const [masteryStates, setMasteryStates] = useState<MasteryState[]>([]);
   const [gamificationProfile, setGamificationProfile] = useState<GamificationProfile>(() => storage.getGamificationProfile());
   const [badges, setBadges] = useState<Badge[]>([]);
+  const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [xpEvents, setXpEvents] = useState<XPEvent[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
 
@@ -397,6 +466,11 @@ export default function App() {
 
   // Student Navigation
   const handleStudentNavigate = (page: StudentNavigationPage, params?: Record<string, string>, pushHistory = true) => {
+    if (isAuthOnlyPage(page) && currentUserAccount) {
+      const home = getDefaultRouteForRole(currentUserAccount.role);
+      applyResolvedRoute(home.portal, home.page, undefined, 'replace');
+      return;
+    }
     setStudentPage(page);
     if (params) {
       setStudentNavParams((prev) => ({ ...prev, ...params }));
@@ -514,10 +588,22 @@ export default function App() {
   const handleUpdateAdminProfile = async (updated: UserAccount) => {
     try {
       if (authApi.getAccessToken()) {
-        await authApi.updateProfile({
+        const synced = await authApi.updateProfile({
           full_name: updated.name,
           department: updated.department,
         });
+        setCurrentUserAccount(synced);
+        authApi.setStoredUser(synced);
+      } else if (currentUserAccount) {
+        const nextUser: UserResponse = {
+          ...currentUserAccount,
+          full_name: updated.name,
+          profile: currentUserAccount.profile
+            ? { ...currentUserAccount.profile, department: updated.department || null }
+            : null,
+        };
+        setCurrentUserAccount(nextUser);
+        authApi.setStoredUser(nextUser);
       }
     } catch (err: any) {
       notify('error', err.message || 'Failed to sync admin profile with server');
@@ -563,8 +649,7 @@ export default function App() {
       // Ignore network errors on logout
     }
     storage.clearSessionCredentials();
-    authApi.setAccessToken(null);
-    authApi.setStoredUser(null);
+    authApi.clearSession();
     storage.logAuditEvent({
       actorId: currentAdmin?.id || 'adm-sarah',
       actorName: currentAdmin?.name || 'Sarah Connor',
@@ -579,9 +664,12 @@ export default function App() {
     });
     setAuditEvents(storage.getAuditEvents());
     setCurrentAdmin(null);
+    setCurrentStudent(null);
     setCurrentUserAccount(null);
     setIsAuthenticated(false);
+    applyResolvedRoute('student', 'sign_in', undefined, 'replace');
     notify('info', 'Administrative session terminated.');
+    refreshPublicData();
   };
 
   const getAdminBreadcrumbs = () => {
@@ -669,9 +757,10 @@ export default function App() {
 
         // Fetch refreshed gamification state directly from database
         try {
-          const [updatedProfile, updatedBadges, updatedXp, updatedLeaderboard] = await Promise.all([
+          const [updatedProfile, updatedBadges, updatedChallenges, updatedXp, updatedLeaderboard] = await Promise.all([
             gamificationApi.getProfile().catch(() => null),
             gamificationApi.getBadges().catch(() => null),
+            gamificationApi.getChallenges().catch(() => null),
             gamificationApi.getXPHistory().catch(() => null),
             gamificationApi.getLeaderboard().catch(() => null),
           ]);
@@ -686,6 +775,9 @@ export default function App() {
             const mappedBadges = updatedBadges.items.map(mapBackendBadgeToBadge);
             setBadges(mappedBadges);
             storage.saveBadges(mappedBadges);
+          }
+          if (updatedChallenges && updatedChallenges.items) {
+            setChallenges(updatedChallenges.items.map(mapBackendChallengeToChallenge));
           }
           if (updatedXp && updatedXp.items) {
             setXpEvents(updatedXp.items.map(mapBackendXPToXPEvent));
@@ -865,14 +957,16 @@ export default function App() {
         } else {
           setGamificationProfile(storage.getGamificationProfile());
         }
-        const [updatedXp, updatedBadges, updatedLeaderboard] = await Promise.all([
+        const [updatedXp, updatedBadges, updatedChallenges, updatedLeaderboard] = await Promise.all([
           gamificationApi.getXPHistory().catch(() => null),
           gamificationApi.getBadges().catch(() => null),
+          gamificationApi.getChallenges().catch(() => null),
           gamificationApi.getLeaderboard().catch(() => null),
         ]);
         if (updatedXp?.items) setXpEvents(updatedXp.items.map(mapBackendXPToXPEvent));
         else setXpEvents(storage.getXPEvents());
         if (updatedBadges?.items) setBadges(updatedBadges.items.map(mapBackendBadgeToBadge));
+        if (updatedChallenges?.items) setChallenges(updatedChallenges.items.map(mapBackendChallengeToChallenge));
         const lbItems = updatedLeaderboard?.entries || updatedLeaderboard?.leaderboard;
         if (lbItems) setLeaderboard(lbItems.map(mapBackendLeaderboardToLeaderboard));
         else setLeaderboard(storage.getLeaderboard());
@@ -963,14 +1057,16 @@ export default function App() {
         } else {
           setGamificationProfile(storage.getGamificationProfile());
         }
-        const [updatedXp, updatedBadges, updatedLeaderboard] = await Promise.all([
+        const [updatedXp, updatedBadges, updatedChallenges, updatedLeaderboard] = await Promise.all([
           gamificationApi.getXPHistory().catch(() => null),
           gamificationApi.getBadges().catch(() => null),
+          gamificationApi.getChallenges().catch(() => null),
           gamificationApi.getLeaderboard().catch(() => null),
         ]);
         if (updatedXp?.items) setXpEvents(updatedXp.items.map(mapBackendXPToXPEvent));
         else setXpEvents(storage.getXPEvents());
         if (updatedBadges?.items) setBadges(updatedBadges.items.map(mapBackendBadgeToBadge));
+        if (updatedChallenges?.items) setChallenges(updatedChallenges.items.map(mapBackendChallengeToChallenge));
         const lbItems = updatedLeaderboard?.entries || updatedLeaderboard?.leaderboard;
         if (lbItems) setLeaderboard(lbItems.map(mapBackendLeaderboardToLeaderboard));
         else setLeaderboard(storage.getLeaderboard());
@@ -1080,9 +1176,10 @@ export default function App() {
       }
 
       // Hydrate Gamification & Leaderboard in parallel
-      const [gProfile, gBadges, gXp, gLeaderboard] = await Promise.all([
+      const [gProfile, gBadges, gChallenges, gXp, gLeaderboard] = await Promise.all([
         gamificationApi.getProfile().catch(() => null),
         gamificationApi.getBadges().catch(() => null),
+        gamificationApi.getChallenges().catch(() => null),
         gamificationApi.getXPHistory().catch(() => null),
         gamificationApi.getLeaderboard().catch(() => null),
       ]);
@@ -1096,6 +1193,9 @@ export default function App() {
         const mappedBadges = gBadges.items.map(mapBackendBadgeToBadge);
         setBadges(mappedBadges);
         storage.saveBadges(mappedBadges);
+      }
+      if (gChallenges && gChallenges.items) {
+        setChallenges(gChallenges.items.map(mapBackendChallengeToChallenge));
       }
       if (gXp && gXp.items) {
         setXpEvents(gXp.items.map(mapBackendXPToXPEvent));
@@ -1255,7 +1355,7 @@ export default function App() {
     }
   };
 
-  // Restore live session on mount from localStorage / refresh cookie and hydrate data
+  // Restore live session on mount from localStorage/sessionStorage / refresh cookie and hydrate data
   useEffect(() => {
     let isMounted = true;
 
@@ -1268,21 +1368,25 @@ export default function App() {
           setCurrentUserAccount(user);
           setIsAuthenticated(true);
           const savedPortal = storage.getPersistedPortalMode();
-          const targetPortal = (initialRoute?.portal as 'student' | 'teacher' | 'admin') || savedPortal;
+          const defaultRoute = getDefaultRouteForRole(user.role);
+          const requestedPortal: PortalMode = isRootPath
+            ? 'public'
+            : initialRoute?.portal || savedPortal || defaultRoute.portal;
+          const requestedPage: string = isRootPath
+            ? 'landing'
+            : initialRoute?.page || defaultRoute.page;
+
+          const resolved = resolveAuthorizedRoute(requestedPortal, requestedPage, user);
+          const resolvedParams = resolved.redirected ? undefined : initialRoute?.params;
 
           if (user.role === 'student') {
             const student = mapUserResponseToStudentUser(user);
             setCurrentStudent(student);
             storage.saveStudentUser(student);
-            if (!isRootPath && initialRoute?.portal !== 'public') {
-              setPortalMode(targetPortal || 'student', false);
-            }
-            // Await live hydration before dismissing loading screen
+            applyResolvedRoute(resolved.portal, resolved.page, resolvedParams, 'replace');
             await refreshStudentCourseData();
           } else if (user.role === 'teacher') {
-            if (!isRootPath && initialRoute?.portal !== 'public') {
-              setPortalMode(targetPortal || 'teacher', false);
-            }
+            applyResolvedRoute(resolved.portal, resolved.page, resolvedParams, 'replace');
             await refreshTeacherCourseData();
           } else if (user.role === 'administrator') {
             const adminAccount: UserAccount = {
@@ -1298,9 +1402,7 @@ export default function App() {
             };
             setCurrentAdmin(adminAccount);
             storage.saveAdminUser(adminAccount);
-            if (!isRootPath && initialRoute?.portal !== 'public') {
-              setPortalMode(targetPortal || 'admin', false);
-            }
+            applyResolvedRoute(resolved.portal, resolved.page, resolvedParams, 'replace');
             await refreshAdminData();
           }
         } else {
@@ -1311,6 +1413,10 @@ export default function App() {
           setCurrentStudent(null);
           setCurrentAdmin(null);
           setIsAuthenticated(false);
+          if (!isRootPath && initialRoute && initialRoute.portal !== 'public') {
+            const guestTarget = initialRoute.page === 'register' ? 'register' : 'sign_in';
+            applyResolvedRoute('student', guestTarget, undefined, 'replace');
+          }
           await refreshPublicData();
         }
       } catch (err) {
@@ -1340,23 +1446,23 @@ export default function App() {
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
       const routeState = (event.state as AppRouteState) || parseUrlToRoute(window.location.pathname, window.location.search);
-      if (!routeState) return;
+      if (!routeState) {
+        if (isRootPath || window.location.pathname === '/') {
+          applyResolvedRoute('public', 'landing', undefined, 'replace');
+        }
+        return;
+      }
 
-      setPortalModeState(routeState.portal);
-      storage.setPersistedPortalMode(routeState.portal);
+      const resolved = resolveAuthorizedRoute(
+        routeState.portal,
+        routeState.page,
+        currentUserRef.current
+      );
 
-      if (routeState.portal === 'public') {
-        setPublicPage(routeState.page as PublicNavigationPage);
-        setPublicNavParams(routeState.params || {});
-      } else if (routeState.portal === 'student') {
-        setStudentPage(routeState.page as StudentNavigationPage);
-        setStudentNavParams(routeState.params || {});
-      } else if (routeState.portal === 'teacher') {
-        setTeacherPage(routeState.page as TeacherNavigationPage);
-        setTeacherNavParams(routeState.params || {});
-      } else if (routeState.portal === 'admin') {
-        setAdminPage(routeState.page as AdminNavigationPage);
-        setAdminNavParams(routeState.params || {});
+      if (resolved.redirected) {
+        applyResolvedRoute(resolved.portal, resolved.page, undefined, 'replace');
+      } else {
+        applyResolvedRoute(resolved.portal, resolved.page, routeState.params, 'replace');
       }
 
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1364,32 +1470,72 @@ export default function App() {
 
     window.addEventListener('popstate', handlePopState);
 
-    // Initial URL synchronization: Ensure the browser URL accurately reflects active portal and page
-    if (typeof window !== 'undefined') {
-      const activePortal = isRootPath ? 'public' : (initialRoute?.portal || portalMode);
-      const activePage = isRootPath
-        ? 'landing'
-        : (activePortal === 'public'
-          ? publicPage
-          : activePortal === 'student'
-          ? studentPage
-          : activePortal === 'teacher'
-          ? teacherPage
-          : adminPage);
-      const activeParams = isRootPath
-        ? {}
-        : (activePortal === 'public'
-          ? publicNavParams
-          : activePortal === 'student'
-          ? studentNavParams
-          : activePortal === 'teacher'
-          ? teacherNavParams
-          : adminNavParams);
-      replaceHistoryState(activePortal, activePage, activeParams);
-    }
-
     return () => {
       window.removeEventListener('popstate', handlePopState);
+    };
+  }, []);
+
+  // Render-time guard: never allow an authenticated user to stay on auth-only pages or unauthorized portals
+  useEffect(() => {
+    if (isAuthChecking || !isAuthenticated || !currentUserAccount) return;
+
+    const activePage =
+      portalMode === 'public'
+        ? publicPage
+        : portalMode === 'student'
+        ? studentPage
+        : portalMode === 'teacher'
+        ? teacherPage
+        : adminPage;
+
+    const resolved = resolveAuthorizedRoute(portalMode, activePage, currentUserAccount);
+    if (resolved.redirected) {
+      applyResolvedRoute(resolved.portal, resolved.page, undefined, 'replace');
+      if (resolved.reason === 'unauthorized_portal') {
+        notify('info', 'Redirected to your authorized portal.');
+      }
+    }
+  }, [isAuthChecking, isAuthenticated, currentUserAccount, portalMode, publicPage, studentPage, teacherPage, adminPage]);
+
+  // Global session-expiry listener & cross-tab storage synchronization
+  useEffect(() => {
+    const unsubscribeExpiry = authApi.onSessionExpired((reason) => {
+      storage.clearSessionCredentials();
+      setCurrentUserAccount(null);
+      setCurrentStudent(null);
+      setCurrentAdmin(null);
+      setIsAuthenticated(false);
+      applyResolvedRoute('student', 'sign_in', undefined, 'replace');
+      notify('info', reason || 'Your session has expired. Please sign in again.');
+      refreshPublicData();
+    });
+
+    const handleStorageSync = (event: StorageEvent) => {
+      if (event.key === TOKEN_STORAGE_KEY && !event.newValue && currentUserRef.current) {
+        authApi.clearSession();
+        storage.clearSessionCredentials();
+        setCurrentUserAccount(null);
+        setCurrentStudent(null);
+        setCurrentAdmin(null);
+        setIsAuthenticated(false);
+        applyResolvedRoute('student', 'sign_in', undefined, 'replace');
+        notify('info', 'Signed out in another tab.');
+      } else if (event.key === USER_STORAGE_KEY && event.newValue) {
+        try {
+          const nextUser = JSON.parse(event.newValue) as UserResponse;
+          if (currentUserRef.current && nextUser?.id && nextUser.id !== currentUserRef.current.id) {
+            window.location.reload();
+          }
+        } catch {
+          // Ignore malformed storage event payload
+        }
+      }
+    };
+
+    window.addEventListener('storage', handleStorageSync);
+    return () => {
+      unsubscribeExpiry();
+      window.removeEventListener('storage', handleStorageSync);
     };
   }, []);
 
@@ -1399,21 +1545,37 @@ export default function App() {
     setCurrentUserAccount(user);
     setIsAuthenticated(true);
 
+    const liveRoute =
+      typeof window !== 'undefined'
+        ? parseUrlToRoute(window.location.pathname, window.location.search)
+        : null;
+    const defaultRoute = getDefaultRouteForRole(user.role);
+    const liveRouteResolved = liveRoute
+      ? resolveAuthorizedRoute(liveRoute.portal, liveRoute.page, user)
+      : null;
+
+    const canResumeLiveRoute =
+      Boolean(
+        liveRoute &&
+          liveRouteResolved &&
+          !liveRouteResolved.redirected &&
+          liveRoute.portal !== 'public' &&
+          !isAuthOnlyPage(liveRoute.page)
+      );
+
+    const targetPortal = canResumeLiveRoute ? liveRoute!.portal : defaultRoute.portal;
+    const targetPage = canResumeLiveRoute ? liveRoute!.page : defaultRoute.page;
+    const targetParams = canResumeLiveRoute ? liveRoute!.params : undefined;
+
     if (user.role === 'student') {
       const student = mapUserResponseToStudentUser(user);
       setCurrentStudent(student);
       storage.saveStudentUser(student);
-      setPortalMode('student', false);
-      const targetPage = initialRoute?.portal === 'student' ? (initialRoute.page as StudentNavigationPage) : 'dashboard';
-      setStudentPage(targetPage);
-      pushHistoryState('student', targetPage, initialRoute?.portal === 'student' ? initialRoute.params : undefined);
+      applyResolvedRoute(targetPortal, targetPage, targetParams, 'replace');
       refreshStudentCourseData();
       notify('success', `Welcome back, ${user.full_name}!`);
     } else if (user.role === 'teacher') {
-      setPortalMode('teacher', false);
-      const targetPage = initialRoute?.portal === 'teacher' ? (initialRoute.page as TeacherNavigationPage) : 'overview';
-      setTeacherPage(targetPage);
-      pushHistoryState('teacher', targetPage, initialRoute?.portal === 'teacher' ? initialRoute.params : undefined);
+      applyResolvedRoute(targetPortal, targetPage, targetParams, 'replace');
       refreshTeacherCourseData();
       notify('success', `Welcome to the Teacher Portal, ${user.full_name}!`);
     } else if (user.role === 'administrator') {
@@ -1430,10 +1592,7 @@ export default function App() {
       };
       setCurrentAdmin(adminAccount);
       storage.saveAdminUser(adminAccount);
-      setPortalMode('admin', false);
-      const targetPage = initialRoute?.portal === 'admin' ? (initialRoute.page as AdminNavigationPage) : 'dashboard';
-      setAdminPage(targetPage);
-      pushHistoryState('admin', targetPage, initialRoute?.portal === 'admin' ? initialRoute.params : undefined);
+      applyResolvedRoute(targetPortal, targetPage, targetParams, 'replace');
       refreshAdminData();
       notify('success', `Administrator access granted: ${user.full_name}`);
     }
@@ -1446,14 +1605,12 @@ export default function App() {
       // Ignore network errors during logout
     }
     storage.clearSessionCredentials();
-    authApi.setAccessToken(null);
-    authApi.setStoredUser(null);
+    authApi.clearSession();
     setCurrentUserAccount(null);
     setCurrentStudent(null);
     setCurrentAdmin(null);
     setIsAuthenticated(false);
-    setStudentPage('dashboard');
-    replaceHistoryState('student', 'dashboard');
+    applyResolvedRoute('student', 'sign_in', undefined, 'replace');
     notify('info', 'You have been signed out.');
     refreshPublicData();
   };
@@ -1462,6 +1619,44 @@ export default function App() {
     storage.saveStudentUser(updated);
     setCurrentStudent(updated);
     setLeaderboard(storage.getLeaderboard());
+    if (currentUserAccount) {
+      const nextUser: UserResponse = {
+        ...currentUserAccount,
+        full_name: updated.name,
+        email: updated.email,
+        profile: currentUserAccount.profile
+          ? { ...currentUserAccount.profile, bio: updated.bio || null }
+          : null,
+      };
+      setCurrentUserAccount(nextUser);
+      authApi.setStoredUser(nextUser);
+    }
+  };
+
+  const handleUpdateTeacherProfile = (updated: TeacherProfileData) => {
+    if (currentUserAccount) {
+      const existingProfile = currentUserAccount.profile;
+      const nowIso = new Date().toISOString();
+      const nextUser: UserResponse = {
+        ...currentUserAccount,
+        full_name: updated.name,
+        profile: {
+          id: existingProfile?.id || `prof-${currentUserAccount.id}`,
+          user_id: currentUserAccount.id,
+          department: updated.department || null,
+          bio: updated.bio || null,
+          avatar_url: existingProfile?.avatar_url || null,
+          preferences: {
+            ...(existingProfile?.preferences || {}),
+            ...(updated.preferences || {}),
+          },
+          created_at: existingProfile?.created_at || nowIso,
+          updated_at: nowIso,
+        },
+      };
+      setCurrentUserAccount(nextUser);
+      authApi.setStoredUser(nextUser);
+    }
   };
 
   const handleStudentSignOut = handleGlobalSignOut;
@@ -1573,26 +1768,8 @@ export default function App() {
           currentStudent={studentUser}
           currentUser={currentUserAccount}
           onNavigate={handlePublicActionNavigate}
-          onSwitchToTeacher={() => {
-            if (currentUserAccount && (currentUserAccount.role === 'teacher' || currentUserAccount.role === 'administrator')) {
-              setPortalMode('teacher');
-              setTeacherPage('overview');
-            } else {
-              setPortalMode('student');
-              setStudentPage('sign_in');
-              notify('info', 'Please sign in with your teacher credentials to access the Teacher Portal.');
-            }
-          }}
-          onSwitchToAdmin={() => {
-            if (currentUserAccount && currentUserAccount.role === 'administrator') {
-              setPortalMode('admin');
-              setAdminPage('dashboard');
-            } else {
-              setPortalMode('student');
-              setStudentPage('sign_in');
-              notify('info', 'Please sign in with your administrator credentials to access the Administrator Portal.');
-            }
-          }}
+          onSwitchToTeacher={() => handlePublicActionNavigate('teacher_portal')}
+          onSwitchToAdmin={() => handlePublicActionNavigate('admin_portal')}
         />
       );
     }
@@ -1604,26 +1781,8 @@ export default function App() {
           currentUser={currentUserAccount}
           serviceHealth={serviceHealth}
           onNavigate={handlePublicActionNavigate}
-          onSwitchToTeacher={() => {
-            if (currentUserAccount && (currentUserAccount.role === 'teacher' || currentUserAccount.role === 'administrator')) {
-              setPortalMode('teacher');
-              setTeacherPage('overview');
-            } else {
-              setPortalMode('student');
-              setStudentPage('sign_in');
-              notify('info', 'Please sign in with your teacher credentials to access the Teacher Portal.');
-            }
-          }}
-          onSwitchToAdmin={() => {
-            if (currentUserAccount && currentUserAccount.role === 'administrator') {
-              setPortalMode('admin');
-              setAdminPage('dashboard');
-            } else {
-              setPortalMode('student');
-              setStudentPage('sign_in');
-              notify('info', 'Please sign in with your administrator credentials to access the Administrator Portal.');
-            }
-          }}
+          onSwitchToTeacher={() => handlePublicActionNavigate('teacher_portal')}
+          onSwitchToAdmin={() => handlePublicActionNavigate('admin_portal')}
         />
       );
     }
@@ -1638,32 +1797,13 @@ export default function App() {
         currentUser={currentUserAccount}
         navParams={publicNavParams}
         onNavigate={handlePublicActionNavigate}
-        onSwitchToTeacher={() => {
-          if (currentUserAccount && (currentUserAccount.role === 'teacher' || currentUserAccount.role === 'administrator')) {
-            setPortalMode('teacher');
-            setTeacherPage('overview');
-          } else {
-            setPortalMode('student');
-            setStudentPage('sign_in');
-            notify('info', 'Please sign in with your teacher credentials to access the Teacher Portal.');
-          }
-        }}
-        onSwitchToAdmin={() => {
-          if (currentUserAccount && currentUserAccount.role === 'administrator') {
-            setPortalMode('admin');
-            setAdminPage('dashboard');
-          } else {
-            setPortalMode('student');
-            setStudentPage('sign_in');
-            notify('info', 'Please sign in with your administrator credentials to access the Administrator Portal.');
-          }
-        }}
+        onSwitchToTeacher={() => handlePublicActionNavigate('teacher_portal')}
+        onSwitchToAdmin={() => handlePublicActionNavigate('admin_portal')}
         onEnrollCourse={async (courseId) => {
           if (currentUserAccount) {
             await handleEnrollCourse(courseId);
           } else {
-            setPortalMode('student');
-            setStudentPage('sign_in');
+            applyResolvedRoute('student', 'sign_in', undefined, 'push');
           }
         }}
       />
@@ -1678,6 +1818,10 @@ export default function App() {
   // VIEW ROUTING: STUDENT PORTAL
   // =========================================================================
   if (portalMode === 'student') {
+    if (isAuthenticated && currentUserAccount && (currentUserAccount.role !== 'student' || isAuthOnlyPage(studentPage))) {
+      return null;
+    }
+
     if (!currentStudent || studentPage === 'sign_in' || studentPage === 'register') {
       return (
         <AuthPage
@@ -1748,6 +1892,7 @@ export default function App() {
             masteryStates={masteryStates}
             badges={badges}
             recentAttempts={attempts}
+            assessments={assessments}
             onNavigate={handleStudentNavigate}
           />
         )}
@@ -1812,6 +1957,7 @@ export default function App() {
             topics={topics}
             lessons={lessons}
             resources={resources}
+            assessments={assessments}
             isCompleted={completions.some((c) => c.lessonId === (studentNavParams.lessonId || lessons[0]?.id))}
             onMarkComplete={handleMarkLessonComplete}
             onNavigate={handleStudentNavigate}
@@ -1860,6 +2006,7 @@ export default function App() {
             courses={courses}
             topics={topics}
             lessons={lessons}
+            enrollments={enrollments}
             masteryStates={masteryStates}
             attempts={attempts}
             completions={completions}
@@ -1871,6 +2018,7 @@ export default function App() {
         {studentPage === 'achievements' && (
           <AchievementsBadgesPage
             badges={badges}
+            challenges={challenges}
             gamificationProfile={gamificationProfile}
             onNavigate={handleStudentNavigate}
           />
@@ -1913,6 +2061,10 @@ export default function App() {
   // VIEW ROUTING: ADMINISTRATOR PORTAL
   // =========================================================================
   if (portalMode === 'admin') {
+    if (isAuthenticated && currentUserAccount && currentUserAccount.role !== 'administrator') {
+      return null;
+    }
+
     if (!currentUserAccount || currentUserAccount.role !== 'administrator') {
       return (
         <AuthPage
@@ -1922,21 +2074,23 @@ export default function App() {
       );
     }
 
+    const resolvedAdmin: UserAccount = currentAdmin || {
+      id: currentUserAccount.id,
+      name: currentUserAccount.full_name,
+      email: currentUserAccount.email,
+      role: 'administrator',
+      isActive: currentUserAccount.is_active,
+      createdAt: currentUserAccount.created_at,
+      lastActiveAt: currentUserAccount.created_at,
+      department: currentUserAccount.profile?.department || 'Platform Governance',
+      avatar: currentUserAccount.profile?.avatar_url || undefined,
+    };
+
     return (
       <AdminLayout
         currentPage={adminPage}
         onNavigate={handleAdminNavigate}
-        currentAdmin={currentAdmin || {
-          id: currentUserAccount.id,
-          name: currentUserAccount.full_name,
-          email: currentUserAccount.email,
-          role: 'administrator',
-          isActive: currentUserAccount.is_active,
-          createdAt: currentUserAccount.created_at,
-          lastActiveAt: currentUserAccount.created_at,
-          department: currentUserAccount.profile?.department || 'Platform Governance',
-          avatar: currentUserAccount.profile?.avatar_url || undefined,
-        }}
+        currentAdmin={resolvedAdmin}
         toasts={toasts}
         onDismissToast={handleDismissToast}
         onSignOut={handleAdminSignOut}
@@ -1957,7 +2111,7 @@ export default function App() {
         {adminPage === 'users' && (
           <UserManagementPage
             users={allUsers}
-            currentAdminId={currentAdmin.id}
+            currentAdminId={resolvedAdmin.id}
             onNavigate={handleAdminNavigate}
             onRequestRoleChange={(u) => setRoleModalUser(u)}
             onRequestStatusChange={(u) => setStatusModalUser(u)}
@@ -1970,7 +2124,7 @@ export default function App() {
             userId={adminNavParams.userId || allUsers[0]?.id || ''}
             users={allUsers}
             auditEvents={auditEvents}
-            currentAdminId={currentAdmin.id}
+            currentAdminId={resolvedAdmin.id}
             onNavigate={handleAdminNavigate}
             onRequestRoleChange={(u) => setRoleModalUser(u)}
             onRequestStatusChange={(u) => setStatusModalUser(u)}
@@ -1981,7 +2135,7 @@ export default function App() {
         {adminPage === 'roles' && (
           <RolesAccessPage
             users={allUsers}
-            currentAdminId={currentAdmin.id}
+            currentAdminId={resolvedAdmin.id}
             onConfirmRoleChange={handleConfirmRoleChange}
           />
         )}
@@ -2004,7 +2158,7 @@ export default function App() {
         {/* ADM-07: Profile & Security */}
         {adminPage === 'profile' && (
           <AdminProfileSecurityPage
-            currentAdmin={currentAdmin}
+            currentAdmin={resolvedAdmin}
             onUpdateAdminProfile={handleUpdateAdminProfile}
             onUpdatePassword={handleUpdateAdminPassword}
             onSignOut={handleAdminSignOut}
@@ -2028,7 +2182,7 @@ export default function App() {
           isOpen={roleModalUser !== null}
           onClose={() => setRoleModalUser(null)}
           targetUser={roleModalUser}
-          currentAdminId={currentAdmin.id}
+          currentAdminId={resolvedAdmin.id}
           onConfirmRoleChange={handleConfirmRoleChange}
         />
 
@@ -2037,7 +2191,7 @@ export default function App() {
           isOpen={statusModalUser !== null}
           onClose={() => setStatusModalUser(null)}
           targetUser={statusModalUser}
-          currentAdminId={currentAdmin.id}
+          currentAdminId={resolvedAdmin.id}
           onConfirmStatusChange={handleConfirmStatusChange}
         />
       </AdminLayout>
@@ -2382,6 +2536,7 @@ export default function App() {
           }
           await teacherApi.updateAssessment(a.id, {
             title: a.title,
+            topic_id: a.topicId || null,
             instructions: a.instructions,
             time_limit_minutes: a.timeLimitMinutes,
             passing_score_percent: a.passingScorePercent,
@@ -2390,7 +2545,7 @@ export default function App() {
         } else {
           const created = await teacherApi.createAssessment({
             course_id: a.courseId,
-            topic_id: a.topicId,
+            topic_id: a.topicId || null,
             title: a.title,
             type: a.type as any,
             instructions: a.instructions,
@@ -2482,12 +2637,18 @@ export default function App() {
       } else {
         list.push({ label: 'Analytics & Reports' });
       }
+    } else if (teacherPage === 'profile') {
+      list.push({ label: 'Profile & Settings' });
     }
 
     return list;
   };
 
   // Strictly enforce authentication & teacher role: the only way to enter is by logging in!
+  if (isAuthenticated && currentUserAccount && currentUserAccount.role !== 'teacher' && currentUserAccount.role !== 'administrator') {
+    return null;
+  }
+
   if (!currentUserAccount || (currentUserAccount.role !== 'teacher' && currentUserAccount.role !== 'administrator')) {
     return (
       <AuthPage
@@ -2507,6 +2668,7 @@ export default function App() {
         name: currentUserAccount.full_name,
         email: currentUserAccount.email,
         department: currentUserAccount.profile?.department || 'Department of Computer Science',
+        avatar: currentUserAccount.profile?.avatar_url || undefined,
       }}
       onSignOut={handleGlobalSignOut}
       breadcrumbs={getTeacherBreadcrumbs()}
@@ -2673,6 +2835,34 @@ export default function App() {
           attempts={attempts}
           selectedCourseId={teacherNavParams.courseId}
           onNavigate={handleTeacherNavigate}
+          onNotify={notify}
+        />
+      )}
+
+      {teacherPage === 'profile' && (
+        <TeacherProfilePage
+          teacherUser={{
+            id: currentUserAccount.id,
+            name: currentUserAccount.full_name,
+            email: currentUserAccount.email,
+            department: currentUserAccount.profile?.department || 'Department of Computer Science',
+            bio: currentUserAccount.profile?.bio || '',
+            avatar: currentUserAccount.profile?.avatar_url || undefined,
+            joinDate: currentUserAccount.created_at?.split('T')[0],
+            preferences: {
+              aiReviewAlerts:
+                currentUserAccount.profile?.preferences?.aiReviewAlerts !== undefined
+                  ? Boolean(currentUserAccount.profile.preferences.aiReviewAlerts)
+                  : true,
+              submissionAlerts:
+                currentUserAccount.profile?.preferences?.submissionAlerts !== undefined
+                  ? Boolean(currentUserAccount.profile.preferences.submissionAlerts)
+                  : true,
+            },
+          }}
+          assignedCoursesCount={courses.length}
+          onUpdateProfile={handleUpdateTeacherProfile}
+          onSignOut={handleGlobalSignOut}
           onNotify={notify}
         />
       )}
