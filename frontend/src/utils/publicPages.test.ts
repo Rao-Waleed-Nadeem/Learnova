@@ -1,5 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
+import http from 'node:http';
+import net from 'node:net';
+import type { AddressInfo } from 'node:net';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
 
@@ -172,8 +175,8 @@ describe('Public Marketing & Academic Site Suite (e2e-testing-patterns)', () => 
     });
   });
 
-  describe('Journey 4: Contact Us Full-Width Operations Gateway', () => {
-    it('ContactPage renders full-width layout, departmental channel cards, transmission form, and 2-column FAQs', () => {
+  describe('Journey 4: Contact Us Learnova Support Gateway', () => {
+    it('ContactPage renders Learnova-aligned support cards while keeping owner identity & email hidden', () => {
       const html = renderToString(
         React.createElement(ContactPage, {
           serviceHealth,
@@ -183,16 +186,136 @@ describe('Public Marketing & Academic Site Suite (e2e-testing-patterns)', () => 
         })
       );
 
-      assert.ok(html.includes('Get in Touch with'), 'Heading check');
-      assert.ok(html.includes('Academic Operations'), 'Heading gradient check');
-      assert.ok(html.includes('Admissions &amp; Learning Advisory') || html.includes('Admissions & Learning Advisory'), 'Card 1 check');
-      assert.ok(html.includes('Faculty Studio &amp; Curriculum Research') || html.includes('Faculty Studio & Curriculum Research'), 'Card 2 check');
-      assert.ok(html.includes('Institutional Licensing &amp; Security') || html.includes('Institutional Licensing & Security'), 'Card 3 check');
-      assert.ok(html.includes('Direct Departmental Transmission'), 'Form header check');
-      assert.ok(html.includes('Transmit Message'), 'Submit button check');
-      assert.ok(html.includes('Frequently Addressed Queries'), 'FAQ section check');
-      assert.ok(html.includes('How does Learnova verify my topic mastery?'), 'FAQ 1 question check');
+      assert.ok(html.includes('Contact Learnova'), 'Heading check');
+      assert.ok(html.includes('Student &amp; Faculty Support') || html.includes('Student & Faculty Support'), 'Heading gradient check');
+      assert.ok(!html.includes('zainmaqsood449@gmail.com'), 'Owner personal email must stay hidden on frontend');
+      assert.ok(html.includes('Platform Support &amp; Feedback') || html.includes('Platform Support & Feedback'), 'Card 1 check');
+      assert.ok(html.includes('Courses, BKT Mastery &amp; DAG Map') || html.includes('Courses, BKT Mastery & DAG Map'), 'Card 2 check');
+      assert.ok(html.includes('Teacher Studio &amp; AI Studio') || html.includes('Teacher Studio & AI Studio'), 'Card 3 check');
+      assert.ok(html.includes('Send a Direct Message'), 'Form header check');
+      assert.ok(html.includes('Send Message'), 'Submit button check');
+      assert.ok(html.includes('Frequently Asked Questions'), 'FAQ section check');
+      assert.ok(html.includes('How does Learnova track my topic mastery?'), 'FAQ 1 question check');
       assert.ok(html.includes('w-full'), 'Full width layout check');
+    });
+
+    it('Express POST /api/contact hides recipient from client JSON and delivers full visitor inquiry via SMTP when configured', async () => {
+      process.env.NODE_ENV = 'test';
+      const receivedSmtpData: string[] = [];
+      let capturedRcptTo = '';
+
+      // Lightweight local SMTP server to verify real nodemailer delivery without hitting external network
+      const smtpServer = net.createServer((socket) => {
+        let inData = false;
+        let buffer = '';
+        socket.write('220 localhost ESMTP Mock\r\n');
+
+        socket.on('data', (chunk) => {
+          buffer += chunk.toString('utf8');
+          if (!inData) {
+            const lines = buffer.split('\r\n');
+            buffer = lines.pop() || '';
+            for (const line of lines) {
+              const upper = line.toUpperCase();
+              if (upper.startsWith('EHLO') || upper.startsWith('HELO')) {
+                socket.write('250-localhost\r\n250 AUTH PLAIN LOGIN\r\n');
+              } else if (upper.startsWith('AUTH PLAIN')) {
+                socket.write('235 2.7.0 Authentication successful\r\n');
+              } else if (upper.startsWith('AUTH LOGIN')) {
+                socket.write('334 VXNlcm5hbWU6\r\n');
+              } else if (upper.startsWith('MAIL FROM:')) {
+                socket.write('250 2.1.0 OK\r\n');
+              } else if (upper.startsWith('RCPT TO:')) {
+                capturedRcptTo = line;
+                socket.write('250 2.1.5 OK\r\n');
+              } else if (upper === 'DATA') {
+                inData = true;
+                socket.write('354 Start mail input; end with <CRLF>.<CRLF>\r\n');
+                break;
+              } else if (upper === 'QUIT') {
+                socket.write('221 Bye\r\n');
+                socket.end();
+              } else {
+                socket.write('235 2.7.0 OK\r\n');
+              }
+            }
+          } else {
+            receivedSmtpData.push(buffer);
+            buffer = '';
+            if (receivedSmtpData.join('').includes('\r\n.\r\n')) {
+              inData = false;
+              socket.write('250 2.0.0 OK queued\r\n');
+            }
+          }
+        });
+      });
+
+      await new Promise<void>((resolve) => smtpServer.listen(0, '127.0.0.1', resolve));
+      const smtpPort = (smtpServer.address() as AddressInfo).port;
+
+      const prevEnv = {
+        SMTP_HOST: process.env.SMTP_HOST,
+        SMTP_PORT: process.env.SMTP_PORT,
+        GMAIL_APP_PASSWORD: process.env.GMAIL_APP_PASSWORD,
+        CONTACT_RECIPIENT_EMAIL: process.env.CONTACT_RECIPIENT_EMAIL,
+      };
+      process.env.SMTP_HOST = '127.0.0.1';
+      process.env.SMTP_PORT = String(smtpPort);
+      process.env.GMAIL_APP_PASSWORD = 'mock-app-password-for-test';
+      process.env.CONTACT_RECIPIENT_EMAIL = 'zainmaqsood449@gmail.com';
+
+      const { app } = await import('../../server.ts');
+      const server = http.createServer(app);
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const { port } = server.address() as AddressInfo;
+
+      try {
+        const badRes = await fetch(`http://127.0.0.1:${port}/api/contact`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Ali', email: 'not-an-email', message: 'Hello' }),
+        });
+        assert.equal(badRes.status, 400);
+
+        const goodRes = await fetch(`http://127.0.0.1:${port}/api/contact`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: 'Zain Test Visitor',
+            email: 'visitor@example.com',
+            category: 'courses',
+            subject: 'Course question',
+            message: 'Testing Learnova contact delivery.',
+          }),
+        });
+        assert.equal(goodRes.status, 201);
+        const data = (await goodRes.json()) as any;
+        assert.equal(data.success, true);
+        assert.equal(data.emailDelivered, true);
+        assert.equal(data.emailDelivery, 'sent');
+        assert.ok(String(data.referenceId).startsWith('INQ-'));
+        assert.ok(!JSON.stringify(data).includes('zainmaqsood449@gmail.com'), 'API response must never leak owner email');
+
+        // Verify SMTP actually delivered to owner email with visitor content
+        const fullMail = receivedSmtpData.join('');
+        assert.ok(capturedRcptTo.includes('zainmaqsood449@gmail.com'), 'Email must be addressed to owner Gmail on backend');
+        assert.ok(fullMail.includes('Zain Test Visitor'), 'Email must contain visitor name');
+        assert.ok(fullMail.includes('visitor@example.com'), 'Email must contain visitor email');
+        assert.ok(fullMail.includes('Testing Learnova contact delivery.'), 'Email must contain visitor message');
+
+        const listRes = await fetch(`http://127.0.0.1:${port}/api/contact`);
+        assert.equal(listRes.status, 200);
+        const listData = (await listRes.json()) as any;
+        assert.ok(!JSON.stringify(listData).includes('zainmaqsood449@gmail.com'), 'GET /api/contact must never leak owner email');
+        assert.ok(listData.submissions.some((s: any) => s.id === data.referenceId));
+      } finally {
+        process.env.SMTP_HOST = prevEnv.SMTP_HOST;
+        process.env.SMTP_PORT = prevEnv.SMTP_PORT;
+        process.env.GMAIL_APP_PASSWORD = prevEnv.GMAIL_APP_PASSWORD;
+        process.env.CONTACT_RECIPIENT_EMAIL = prevEnv.CONTACT_RECIPIENT_EMAIL;
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+        await new Promise<void>((resolve) => smtpServer.close(() => resolve()));
+      }
     });
   });
 

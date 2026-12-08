@@ -1877,6 +1877,8 @@ export default function App() {
         gamificationProfile={gamificationProfile}
         toasts={toasts}
         onDismissToast={handleDismissToast}
+        onSwitchToPublic={() => handlePublicNavigate('landing')}
+        onOpenPublicPage={(page) => handlePublicNavigate(page)}
         onSignOut={handleStudentSignOut}
         breadcrumbs={getStudentBreadcrumbs()}
       >
