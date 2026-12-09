@@ -1532,10 +1532,12 @@ export default function App() {
             setCurrentStudent(student);
             storage.saveStudentUser(student);
             applyResolvedRoute(resolved.portal, resolved.page, resolvedParams, 'replace');
-            await refreshStudentCourseData();
+            setIsAuthChecking(false);
+            void refreshStudentCourseData();
           } else if (user.role === 'teacher') {
             applyResolvedRoute(resolved.portal, resolved.page, resolvedParams, 'replace');
-            await refreshTeacherCourseData();
+            setIsAuthChecking(false);
+            void refreshTeacherCourseData();
           } else if (user.role === 'administrator') {
             const adminAccount: UserAccount = {
               id: user.id,
@@ -1551,7 +1553,8 @@ export default function App() {
             setCurrentAdmin(adminAccount);
             storage.saveAdminUser(adminAccount);
             applyResolvedRoute(resolved.portal, resolved.page, resolvedParams, 'replace');
-            await refreshAdminData();
+            setIsAuthChecking(false);
+            void refreshAdminData();
           }
         } else {
           // No active session restored (token expired, 401 on /me, or unauthenticated)
@@ -1567,7 +1570,8 @@ export default function App() {
             const guestTarget = initialRoute.page === 'register' ? 'register' : 'sign_in';
             applyResolvedRoute('student', guestTarget, undefined, 'replace');
           }
-          await refreshPublicData();
+          setIsAuthChecking(false);
+          void refreshPublicData();
         }
       } catch (err) {
         console.warn('Session restoration failed:', err);
@@ -1579,7 +1583,8 @@ export default function App() {
         setAssessments([]);
         setQuestions([]);
         setIsAuthenticated(false);
-        await refreshPublicData();
+        setIsAuthChecking(false);
+        void refreshPublicData();
       } finally {
         if (isMounted) {
           setIsAuthChecking(false);
