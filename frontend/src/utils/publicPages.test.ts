@@ -93,6 +93,7 @@ describe('Public Marketing & Academic Site Suite (e2e-testing-patterns)', () => 
       assert.ok(html.includes('Curriculum Registry'), 'Must contain curriculum title badge');
       assert.ok(html.includes('Top University Scholars'), 'Must contain global rankings preview');
       assert.ok(html.includes('A Platform Engineered for Verifiable Competence'), 'Must contain architectural pillars');
+      assert.ok(!html.includes('DAG') && !html.includes('Bayesian') && !html.includes('BKT'), 'LandingPage must not display DAG, Bayesian, or BKT');
       assert.ok(html.includes('Teacher Studio'), 'Must contain teacher studio button');
       assert.ok(html.includes('Governance'), 'Must contain governance button');
     });
@@ -163,11 +164,12 @@ describe('Public Marketing & Academic Site Suite (e2e-testing-patterns)', () => 
       assert.ok(html.includes('Adaptive Intelligence'), 'Headline gradient check');
       assert.ok(html.includes('Mastery Precision'), 'Telemetry stat 1 check');
       assert.ok(html.includes('99.8%'), 'Mastery precision value check');
-      assert.ok(html.includes('Prerequisite Engine'), 'Telemetry stat 2 check');
-      assert.ok(html.includes('0 Cycles'), 'DAG cycles value check');
+      assert.ok(html.includes('Learning Structure'), 'Telemetry stat 2 check');
+      assert.ok(html.includes('Step-by-Step'), 'Structured sequence value check');
       assert.ok(html.includes('How Learnova Works'), '3 Pillars section check');
-      assert.ok(html.includes('Bayesian Knowledge Tracing'), 'Pillar 1 check');
-      assert.ok(html.includes('Directed Acyclic Graphs (DAG)'), 'Pillar 2 check');
+      assert.ok(html.includes('Adaptive Mastery Tracking'), 'Pillar 1 check');
+      assert.ok(html.includes('Structured Learning Paths'), 'Pillar 2 check');
+      assert.ok(!html.includes('DAG') && !html.includes('Bayesian') && !html.includes('BKT'), 'AboutPage must not display DAG, Bayesian, or BKT');
       assert.ok(html.includes('Faculty Governance &amp; Rigor') || html.includes('Faculty Governance & Rigor'), 'Pillar 3 check');
       assert.ok(html.includes('Empowering Students with Sovereign Mastery'), 'Mission section check');
       assert.ok(html.includes('Platform Safeguards'), 'Platform safeguards checklist check');
@@ -189,8 +191,9 @@ describe('Public Marketing & Academic Site Suite (e2e-testing-patterns)', () => 
       assert.ok(html.includes('Contact Learnova'), 'Heading check');
       assert.ok(html.includes('Student &amp; Faculty Support') || html.includes('Student & Faculty Support'), 'Heading gradient check');
       assert.ok(!html.includes('zainmaqsood449@gmail.com'), 'Owner personal email must stay hidden on frontend');
+      assert.ok(!html.includes('DAG') && !html.includes('Bayesian') && !html.includes('BKT'), 'ContactPage must not display DAG, Bayesian, or BKT');
       assert.ok(html.includes('Platform Support &amp; Feedback') || html.includes('Platform Support & Feedback'), 'Card 1 check');
-      assert.ok(html.includes('Courses, BKT Mastery &amp; DAG Map') || html.includes('Courses, BKT Mastery & DAG Map'), 'Card 2 check');
+      assert.ok(html.includes('Courses, Mastery &amp; Learning Map') || html.includes('Courses, Mastery & Learning Map'), 'Card 2 check');
       assert.ok(html.includes('Teacher Studio &amp; AI Studio') || html.includes('Teacher Studio & AI Studio'), 'Card 3 check');
       assert.ok(html.includes('Send a Direct Message'), 'Form header check');
       assert.ok(html.includes('Send Message'), 'Submit button check');
