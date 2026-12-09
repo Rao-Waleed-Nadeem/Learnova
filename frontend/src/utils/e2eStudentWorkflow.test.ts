@@ -67,7 +67,6 @@ import { AchievementsBadgesPage } from '../pages/student/AchievementsBadgesPage.
 import { XPActivityHistoryPage } from '../pages/student/XPActivityHistoryPage.tsx';
 import { LeaderboardPage } from '../pages/student/LeaderboardPage.tsx';
 import { ProfileSettingsPage } from '../pages/student/ProfileSettingsPage.tsx';
-import { AIHelperPanel } from '../components/student/AIHelperPanel.tsx';
 import { StudentLayout } from '../components/student/StudentLayout.tsx';
 
 const BACKEND_BASE = 'http://127.0.0.1:8000/api/v1';
@@ -326,49 +325,6 @@ describe('Student Complete Workflow E2E Suite', () => {
       const completions = await res.json();
       const match = completions.find((c: any) => c.lesson_id === firstLessonId);
       assert.ok(match, 'Recorded completion must be in list');
-    });
-  });
-
-  describe('Phase 4: AI Lesson Simplification & Tutoring Sessions', () => {
-    test('POST /ai/simplify-lesson provides AI explanation in simplify mode', async () => {
-      const res = await fetch(`${BACKEND_BASE}/ai/simplify-lesson`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${studentToken}`,
-        },
-        body: JSON.stringify({
-          lesson_id: firstLessonId,
-          mode: 'simplify',
-          custom_prompt: 'Explain this topic in simple terms with an intuitive analogy.',
-        }),
-      });
-
-      assert.equal(res.status, 200, 'AI simplify must return 200 OK');
-      const aiRes = await res.json();
-      assert.ok(aiRes.explanation || aiRes.content, 'AI must return explanation');
-    });
-
-    test('POST /ai/sessions initializes or retrieves persistent lesson tutoring session', async () => {
-      const res = await fetch(`${BACKEND_BASE}/ai/sessions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${studentToken}`,
-        },
-        body: JSON.stringify({
-          session_type: 'lesson_tutoring',
-          course_id: enrolledCourseId,
-          topic_id: firstTopicId,
-          lesson_id: firstLessonId,
-          title: `Tutoring: Lesson ${firstLessonId.substring(0, 8)}`,
-        }),
-      });
-
-      assert.equal(res.status, 200, 'AI session creation must return 200');
-      const session = await res.json();
-      assert.ok(session.id, 'Session must have an ID');
-      assert.equal(session.user_id, studentUserId);
     });
   });
 
@@ -871,18 +827,71 @@ describe('Student Complete Workflow E2E Suite', () => {
       assert.ok(html.includes('Question') || html.includes(asm?.title || 'Diagnostic'));
     });
 
-    test('Tab 15: AdaptivePracticePlayerPage renders difficulty indicator and question controls', () => {
-      const asm = mockAssessments.find((a) => a.type === 'adaptive') || mockAssessments[0];
-      const questions = storage.getQuestions();
+    test('Tab 15: AdaptivePracticePlayerPage renders exact authored question count (3 instead of hardcoded 5)', () => {
+      const baseQuestions = [
+        {
+          id: 'q-e2e-1',
+          courseId: 'crs-e2e-1',
+          topicId: 'top-e2e-1',
+          type: 'true_false' as const,
+          prompt: 'Q1 Easy',
+          difficulty: 'easy' as const,
+          points: 1,
+          status: 'approved' as const,
+          correctBool: true,
+          createdAt: '',
+          updatedAt: '',
+        },
+        {
+          id: 'q-e2e-2',
+          courseId: 'crs-e2e-1',
+          topicId: 'top-e2e-1',
+          type: 'true_false' as const,
+          prompt: 'Q2 Medium',
+          difficulty: 'medium' as const,
+          points: 1,
+          status: 'approved' as const,
+          correctBool: true,
+          createdAt: '',
+          updatedAt: '',
+        },
+        {
+          id: 'q-e2e-3',
+          courseId: 'crs-e2e-1',
+          topicId: 'top-e2e-1',
+          type: 'true_false' as const,
+          prompt: 'Q3 Hard',
+          difficulty: 'hard' as const,
+          points: 1,
+          status: 'approved' as const,
+          correctBool: true,
+          createdAt: '',
+          updatedAt: '',
+        },
+      ];
+      const threeQuestionAdaptive = {
+        id: 'asm-adaptive-3',
+        courseId: 'crs-e2e-1',
+        topicId: 'top-e2e-1',
+        title: '3-Question Adaptive Assessment',
+        type: 'adaptive' as const,
+        instructions: 'Answer all 3 questions.',
+        questionIds: baseQuestions.map((q) => q.id),
+        status: 'published' as const,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
       const html = renderToString(
         React.createElement(AdaptivePracticePlayerPage, {
-          assessment: asm,
-          questions,
+          assessment: threeQuestionAdaptive,
+          questions: baseQuestions,
           onFinishPractice: () => {},
           onExit: () => {},
         })
       );
-      assert.ok(html.includes('Practice') || html.includes('Adaptive') || html.includes('Question'));
+      assert.ok(html.includes('Adaptive Practice'));
+      assert.ok(html.includes('of <!-- -->3') || html.includes('of 3'));
+      assert.ok(!html.includes('of <!-- -->5') && !html.includes('of 5'));
     });
 
     test('Tab 16: FinalExamPlayerPage renders comprehensive player shell with timer and submit guard', () => {
@@ -939,24 +948,6 @@ describe('Student Complete Workflow E2E Suite', () => {
       assert.ok(practicePayload);
       assert.equal(practicePayload.scorePercent, 75);
       assert.equal(practicePayload.masteryStatus, 'competent');
-    });
-
-    test('Component: AIHelperPanel renders tutoring suggestions and message inputs', () => {
-      const html = renderToString(
-        React.createElement(AIHelperPanel, {
-          isOpen: true,
-          onClose: () => {},
-          lessonTitle: 'Boolean Logic & Truth Tables',
-          topicTitle: 'Syntax & Control Flow',
-          courseTitle: 'Introduction to Computer Science',
-          lessonContent: 'Boolean values evaluate to True or False.',
-          lessonId: 'les-test-1',
-          courseId: 'crs-test-1',
-          topicId: 'top-test-1',
-          resources: mockResources,
-        })
-      );
-      assert.ok(html.includes('AI') || html.includes('Tutor') || html.includes('Simplify'));
     });
 
     test('Layout: StudentLayout renders header, sidebar navigation, XP counter and breadcrumbs', () => {

@@ -29,6 +29,7 @@ import {
   mapBackendCourseToCourse,
   mapBackendEnrollmentToEnrollment,
   mapBackendCourseDetailToCurriculum,
+  mapBackendResourceToResource,
 } from './services/api/coursesApi';
 import {
   curriculumApi,
@@ -46,7 +47,10 @@ import {
   masteryApi,
   mapBackendMasteryToMasteryState,
 } from './services/api/masteryApi';
-import { assessmentApi } from './services/api/assessmentApi';
+import {
+  assessmentApi,
+  mapBackendStudentAttemptToAssessmentAttempt,
+} from './services/api/assessmentApi';
 import {
   teacherApi,
   mapBackendQuestionToQuestionData,
@@ -912,6 +916,24 @@ export default function App() {
     };
 
     storage.saveAssessmentResult(resultObj);
+    if (!res.fromBackend) {
+      setAttempts((prev) => [
+        {
+          id: `att-${Date.now()}`,
+          learnerId: currentStudent?.id || 'std-alex',
+          learnerName: currentStudent?.name || 'Student',
+          assessmentId: res.assessmentId,
+          assessmentTitle: asm?.title || 'Diagnostic Assessment',
+          courseId: crsId,
+          topicId: topId,
+          scorePercent: res.scorePercent,
+          status: 'completed',
+          rawStatus: 'graded',
+          completedAt: resultObj.completedAt,
+        },
+        ...prev,
+      ]);
+    }
     setLatestResult(resultObj);
     handleStudentNavigate('results');
     notify('success', `Diagnostic calibrated! +${res.xpAwarded} XP confirmed.`);
@@ -989,7 +1011,7 @@ export default function App() {
       sessionId: `sess-${Date.now()}`,
       assessmentId: res.assessmentId,
       assessmentTitle: asm?.title || 'Adaptive Practice Session',
-      type: 'adaptive',
+      type: asm?.type || 'adaptive',
       studentId: currentStudent?.id || 'std-alex',
       courseId: crsId,
       topicId: topId,
@@ -1009,6 +1031,24 @@ export default function App() {
     };
 
     storage.saveAssessmentResult(resultObj);
+    if (!res.fromBackend) {
+      setAttempts((prev) => [
+        {
+          id: `att-${Date.now()}`,
+          learnerId: currentStudent?.id || 'std-alex',
+          learnerName: currentStudent?.name || 'Student',
+          assessmentId: res.assessmentId,
+          assessmentTitle: asm?.title || 'Adaptive Practice Session',
+          courseId: crsId,
+          topicId: topId,
+          scorePercent: res.scorePercent,
+          status: 'completed',
+          rawStatus: 'graded',
+          completedAt: resultObj.completedAt,
+        },
+        ...prev,
+      ]);
+    }
     setLatestResult(resultObj);
     handleStudentNavigate('results');
     notify('success', `Adaptive practice complete! Mastery recalibrated.`);
@@ -1084,7 +1124,7 @@ export default function App() {
       sessionId: `sess-${Date.now()}`,
       assessmentId: res.assessmentId,
       assessmentTitle: asm?.title || 'Comprehensive Final Examination',
-      type: 'final',
+      type: asm?.type || 'final',
       studentId: currentStudent?.id || 'std-alex',
       courseId: crsId,
       topicId: topId,
@@ -1104,6 +1144,24 @@ export default function App() {
     };
 
     storage.saveAssessmentResult(resultObj);
+    if (!res.fromBackend) {
+      setAttempts((prev) => [
+        {
+          id: `att-${Date.now()}`,
+          learnerId: currentStudent?.id || 'std-alex',
+          learnerName: currentStudent?.name || 'Student',
+          assessmentId: res.assessmentId,
+          assessmentTitle: asm?.title || 'Comprehensive Final Examination',
+          courseId: crsId,
+          topicId: topId,
+          scorePercent: res.scorePercent,
+          status: 'completed',
+          rawStatus: 'graded',
+          completedAt: resultObj.completedAt,
+        },
+        ...prev,
+      ]);
+    }
     setLatestResult(resultObj);
     handleStudentNavigate('results');
     notify('success', `Examination submitted! +${res.xpAwarded} XP awarded.`);
@@ -1180,11 +1238,12 @@ export default function App() {
           ...(backendEnrollments || []).map((e) => e.course_id),
         ])
       );
+      let mappedAssessments: Assessment[] = [];
       if (studentCourseIds.length > 0) {
         const assessmentLists = await Promise.all(
           studentCourseIds.map((cid) => assessmentApi.listAssessments(cid).catch(() => []))
         );
-        const mappedAssessments = assessmentLists
+        mappedAssessments = assessmentLists
           .flat()
           .filter(Boolean)
           .map(mapBackendAssessmentToAssessment);
@@ -1193,14 +1252,31 @@ export default function App() {
         setAssessments([]);
       }
 
-      // Hydrate Gamification & Leaderboard in parallel
-      const [gProfile, gBadges, gChallenges, gXp, gLeaderboard] = await Promise.all([
+      // Hydrate Student Attempt History, Gamification & Leaderboard in parallel
+      const [gAttempts, gProfile, gBadges, gChallenges, gXp, gLeaderboard] = await Promise.all([
+        assessmentApi.listMyAttempts(undefined, 100, 0).catch(() => null),
         gamificationApi.getProfile().catch(() => null),
         gamificationApi.getBadges().catch(() => null),
         gamificationApi.getChallenges().catch(() => null),
         gamificationApi.getXPHistory().catch(() => null),
         gamificationApi.getLeaderboard().catch(() => null),
       ]);
+
+      if (gAttempts && Array.isArray(gAttempts.items)) {
+        const topicIdByAssessmentId: Record<string, string> = {};
+        for (const a of mappedAssessments) {
+          if (a.topicId) topicIdByAssessmentId[a.id] = a.topicId;
+        }
+        const mappedAttempts = gAttempts.items.map((item) =>
+          mapBackendStudentAttemptToAssessmentAttempt(
+            item,
+            currentStudent?.id || '',
+            currentStudent?.name || 'Student',
+            topicIdByAssessmentId
+          )
+        );
+        setAttempts(mappedAttempts);
+      }
 
       if (gProfile) {
         const mapped = mapBackendProfileToProfile(gProfile);
@@ -1645,6 +1721,7 @@ export default function App() {
     setCurrentStudent(null);
     setCurrentAdmin(null);
     setAssessments([]);
+    setAttempts([]);
     setQuestions([]);
     setIsAuthenticated(false);
     setToasts([]);
@@ -2447,6 +2524,31 @@ export default function App() {
     notify('success', 'Resource saved.');
   };
 
+  const handleUploadResourceFiles = async (
+    lessonId: string,
+    files: File[]
+  ): Promise<LearningResource[]> => {
+    if (!authApi.getAccessToken()) {
+      throw new Error('Sign in as a teacher to upload files to the server.');
+    }
+    const lessonObj = lessons.find((l) => l.id === lessonId);
+    const fallbackCourseId = lessonObj?.courseId || '';
+    const uploaded: LearningResource[] = [];
+
+    for (const file of files) {
+      const created = await teacherApi.uploadResourceFile(lessonId, file);
+      const mapped = mapBackendResourceToResource(created, fallbackCourseId, lessonId);
+      storage.saveResource(mapped);
+      uploaded.push(mapped);
+    }
+
+    if (uploaded.length > 0) {
+      const uploadedIds = new Set(uploaded.map((u) => u.id));
+      setResources((prev) => [...prev.filter((r) => !uploadedIds.has(r.id)), ...uploaded]);
+    }
+    return uploaded;
+  };
+
   const handleDeleteResource = async (id: string) => {
     try {
       if (authApi.getAccessToken()) {
@@ -2766,6 +2868,7 @@ export default function App() {
           onDeleteLesson={handleDeleteLesson}
           onSaveAssessment={handleSaveAssessment}
           onSaveResource={handleSaveResource}
+          onUploadResourceFiles={handleUploadResourceFiles}
           onNotify={notify}
         />
       )}
@@ -2795,6 +2898,7 @@ export default function App() {
           allLessons={lessons.filter((l) => l.courseId === activeCourse.id)}
           onNavigate={handleTeacherNavigate}
           onSaveResource={handleSaveResource}
+          onUploadResourceFiles={handleUploadResourceFiles}
           onDeleteResource={handleDeleteResource}
           onNotify={notify}
         />

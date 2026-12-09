@@ -290,30 +290,66 @@ export const ProgressAnalyticsPage: React.FC<ProgressAnalyticsPageProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {courseAttempts.map((att) => (
-                    <tr key={att.id} className="hover:bg-gray-50/50 dark:hover:bg-[#1C212B]">
-                      <td className="px-5 py-4 font-semibold text-gray-900 dark:text-white">
-                        {att.assessmentTitle}
-                      </td>
-                      <td className="px-5 py-4">
-                        <span
-                          className={`font-black text-sm ${
-                            att.scorePercent >= 70 ? 'text-emerald-600' : 'text-amber-600'
-                          }`}
-                        >
-                          {att.scorePercent}%
-                        </span>
-                      </td>
-                      <td className="px-5 py-4">
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                          {att.status.toUpperCase()}
-                        </span>
-                      </td>
-                      <td className="px-5 py-4 text-gray-500 dark:text-gray-400">
-                        {new Date(att.completedAt).toLocaleDateString()}
-                      </td>
-                    </tr>
-                  ))}
+                  {courseAttempts.map((att) => {
+                    const displayStatus = (att.rawStatus || att.status).replace(/_/g, ' ').toUpperCase();
+                    const isInProgress = att.status === 'in_progress';
+                    const isExpired = att.rawStatus === 'expired' || att.rawStatus === 'abandoned';
+                    const isPendingReview = att.rawStatus === 'pending_manual_review';
+                    const parsedDateMs = att.completedAt ? Date.parse(att.completedAt) : NaN;
+                    const formattedDate = isInProgress
+                      ? 'In progress'
+                      : !Number.isNaN(parsedDateMs)
+                      ? new Date(parsedDateMs).toLocaleString()
+                      : '—';
+
+                    return (
+                      <tr key={att.id} className="hover:bg-gray-50/50 dark:hover:bg-[#1C212B]">
+                        <td className="px-5 py-4 font-semibold text-gray-900 dark:text-white">
+                          <div className="flex items-center gap-2">
+                            <span>{att.assessmentTitle}</span>
+                            {att.attemptNumber !== undefined && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400">
+                                #{att.attemptNumber}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-5 py-4">
+                          {isInProgress ? (
+                            <span className="text-gray-400 dark:text-gray-500 font-semibold">—</span>
+                          ) : (
+                            <span
+                              className={`font-black text-sm ${
+                                (att.isPassing ?? att.scorePercent >= 70)
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-amber-600 dark:text-amber-400'
+                              }`}
+                            >
+                              {att.scorePercent}%
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-5 py-4">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                              isInProgress
+                                ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
+                                : isExpired
+                                ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                                : isPendingReview
+                                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                            }`}
+                          >
+                            {displayStatus}
+                          </span>
+                        </td>
+                        <td className="px-5 py-4 text-gray-500 dark:text-gray-400">
+                          {formattedDate}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

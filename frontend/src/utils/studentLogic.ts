@@ -258,3 +258,96 @@ export function getNextAdaptiveQuestion(
   // Fallback to any remaining question
   return unused[0] || null;
 }
+
+export function isQuestionAnswerProvided(val: any): boolean {
+  if (val === undefined || val === null || val === '') return false;
+  if (Array.isArray(val)) return val.length > 0;
+  if (typeof val === 'object') {
+    return Object.values(val).some((v) => v !== undefined && v !== null && v !== '');
+  }
+  return true;
+}
+
+/**
+ * Computes remaining countdown seconds from a server-authoritative UTC deadline timestamp.
+ */
+export function computeRemainingSeconds(
+  deadlineAt?: string | null,
+  nowMs: number = Date.now()
+): number | undefined {
+  if (!deadlineAt) return undefined;
+  const trimmed = deadlineAt.trim();
+  if (!trimmed) return undefined;
+  // Naive ISO timestamps from SQLite lack a timezone suffix; treat them as UTC so local TZ offsets never shift the deadline.
+  const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+  const normalized = hasTimezone ? trimmed : `${trimmed}Z`;
+  const parsedMs = Date.parse(normalized);
+  if (Number.isNaN(parsedMs)) return undefined;
+  return Math.max(0, Math.floor((parsedMs - nowMs) / 1000));
+}
+
+/**
+ * Returns the index of the first unanswered question so resumed sessions continue where the student left off.
+ */
+export function findFirstUnansweredIndex(
+  questions: QuestionData[],
+  answers: Record<string, any>
+): number {
+  if (!questions || questions.length === 0) return 0;
+  const idx = questions.findIndex((q) => !isQuestionAnswerProvided(answers[q.id]));
+  return idx >= 0 ? idx : 0;
+}
+
+/**
+ * Reconstructs the active adaptive session queue on initial start or mid-attempt resume.
+ * Presents answered questions first (in response order) followed by a single difficulty-matched
+ * unanswered question so adaptive progression never skips or duplicates authored items.
+ */
+export function buildInitialAdaptiveSession(
+  allQuestions: QuestionData[],
+  responses: Array<{
+    question_id: string;
+    student_response: any;
+    created_at?: string;
+    updated_at?: string;
+  }>,
+  targetDifficulty: Difficulty = 'medium'
+): { sessionQuestions: QuestionData[]; currentIndex: number } {
+  if (!allQuestions || allQuestions.length === 0) {
+    return { sessionQuestions: [], currentIndex: 0 };
+  }
+
+  const questionById = new Map(allQuestions.map((q) => [q.id, q]));
+  const sortedResponses = [...(responses || [])]
+    .filter((r) => isQuestionAnswerProvided(r.student_response))
+    .sort((a, b) => {
+      const timeA = Date.parse(a.created_at || a.updated_at || '') || 0;
+      const timeB = Date.parse(b.created_at || b.updated_at || '') || 0;
+      return timeA - timeB;
+    });
+
+  const answeredQuestions: QuestionData[] = [];
+  const answeredIds = new Set<string>();
+  for (const r of sortedResponses) {
+    const q = questionById.get(r.question_id);
+    if (q && !answeredIds.has(q.id)) {
+      answeredIds.add(q.id);
+      answeredQuestions.push(q);
+    }
+  }
+
+  const unanswered = allQuestions.filter((q) => !answeredIds.has(q.id));
+  if (unanswered.length > 0) {
+    const nextActive =
+      unanswered.find((q) => q.difficulty === targetDifficulty) || unanswered[0];
+    return {
+      sessionQuestions: [...answeredQuestions, nextActive],
+      currentIndex: answeredQuestions.length,
+    };
+  }
+
+  return {
+    sessionQuestions: answeredQuestions.length > 0 ? answeredQuestions : allQuestions,
+    currentIndex: Math.max(0, (answeredQuestions.length > 0 ? answeredQuestions : allQuestions).length - 1),
+  };
+}

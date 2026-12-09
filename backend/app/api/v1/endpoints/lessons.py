@@ -1,9 +1,11 @@
 """Lessons and Resources API router managing instructional units, content, and student completions."""
 
 from typing import List, Optional
+from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import (
@@ -33,6 +35,7 @@ from app.schemas.enrollment import (
 )
 from app.services.curriculum_service import CurriculumService
 from app.services.enrollment_service import EnrollmentService
+from app.services.media_service import INLINE_PREVIEW_MIME_TYPES
 
 router = APIRouter()
 
@@ -222,6 +225,48 @@ def create_resource(
     """Add a learning resource to a lesson."""
     _verify_lesson_teacher_authorization(db=db, lesson_id=lesson_id, current_user=current_user)
     return CurriculumService.create_resource(db=db, lesson_id=lesson_id, data=data)
+
+
+@router.post("/lessons/{lesson_id}/resources/upload", response_model=ResourceResponse, status_code=status.HTTP_201_CREATED)
+def upload_resource_file(
+    lesson_id: UUID,
+    file: UploadFile = File(...),
+    title: Optional[str] = Form(default=None),
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    """Upload a physical learning resource file to backend/media and attach it to the lesson."""
+    _verify_lesson_teacher_authorization(db=db, lesson_id=lesson_id, current_user=current_user)
+    return CurriculumService.upload_resource_file(db=db, lesson_id=lesson_id, file=file, title=title)
+
+
+@router.get("/resources/{resource_id}/download")
+def download_resource_file(
+    resource_id: UUID,
+    inline: bool = Query(default=False, description="Serve inline when safe for browser preview"),
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    """Download or preview an uploaded learning resource file after verifying course access."""
+    file_path, original_filename, mime_type = CurriculumService.get_resource_for_download(
+        db=db,
+        resource_id=resource_id,
+        current_user=current_user,
+    )
+    base_mime = mime_type.split(";", 1)[0].strip().lower()
+    disposition_type = "inline" if inline and base_mime in INLINE_PREVIEW_MIME_TYPES else "attachment"
+    safe_ascii = original_filename.replace('"', "")
+    encoded_utf8 = quote(original_filename)
+    disposition = f'{disposition_type}; filename="{safe_ascii}"; filename*=UTF-8\'\'{encoded_utf8}'
+
+    return FileResponse(
+        path=str(file_path),
+        media_type=mime_type,
+        headers={
+            "Content-Disposition": disposition,
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.patch("/resources/{resource_id}", response_model=ResourceResponse)

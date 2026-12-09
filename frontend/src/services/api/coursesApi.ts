@@ -27,8 +27,42 @@ export interface BackendResourceResponse {
   type: 'document' | 'video' | 'markdown' | 'code' | 'link';
   content_or_url: string;
   file_size_bytes?: number | null;
+  is_uploaded_file?: boolean;
+  original_filename?: string | null;
+  download_url?: string | null;
   created_at: string;
-  updated_at: string;
+  updated_at?: string | null;
+}
+
+export function formatResourceSizeBytes(bytes?: number | null): string | undefined {
+  if (bytes === undefined || bytes === null || bytes <= 0) return undefined;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function mapBackendResourceToResource(
+  r: BackendResourceResponse,
+  fallbackCourseId = '',
+  fallbackLessonId = ''
+): LearningResource {
+  const isUploaded = Boolean(
+    r.is_uploaded_file || (r.content_or_url && r.content_or_url.startsWith('media://'))
+  );
+  return {
+    id: r.id,
+    lessonId: r.lesson_id || fallbackLessonId,
+    courseId: r.course_id || fallbackCourseId,
+    title: r.title,
+    type: r.type,
+    contentOrUrl: r.content_or_url,
+    fileSize: formatResourceSizeBytes(r.file_size_bytes),
+    isUploadedFile: isUploaded,
+    originalFilename: r.original_filename || undefined,
+    downloadUrl: r.download_url || (isUploaded ? `/api/v1/resources/${r.id}/download` : undefined),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at || r.created_at,
+  };
 }
 
 export interface BackendLessonResponse {
@@ -142,17 +176,7 @@ export function mapBackendCourseDetailToCurriculum(detail: BackendCourseDetailRe
       });
 
       for (const r of l.resources || []) {
-        resources.push({
-          id: r.id,
-          lessonId: r.lesson_id || l.id,
-          courseId: r.course_id || detail.id,
-          title: r.title,
-          type: r.type,
-          contentOrUrl: r.content_or_url,
-          fileSize: r.file_size_bytes ? `${Math.round(r.file_size_bytes / 1024)} KB` : undefined,
-          createdAt: r.created_at,
-          updatedAt: r.updated_at,
-        });
+        resources.push(mapBackendResourceToResource(r, detail.id, l.id));
       }
     }
   }

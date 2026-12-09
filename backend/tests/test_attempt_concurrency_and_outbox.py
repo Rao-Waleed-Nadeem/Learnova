@@ -265,3 +265,232 @@ def test_adaptive_practice_next_question_flow(client_with_db: TestClient, seed_o
     next_data = res_next.json()
     assert next_data["current_difficulty"] == "medium"
     assert next_data["question"]["difficulty"] == "medium"
+
+
+def test_adaptive_multi_question_assessment_serves_all_authored_questions(
+    client_with_db: TestClient, db_session: Session, seed_outbox_context
+):
+    """3-question adaptive assessment with no extra bank items must serve all 3 authored questions via /next-question."""
+    ctx = seed_outbox_context
+    teacher = ctx["teacher"]
+    student = ctx["student"]
+    hdr = auth_header(student)
+
+    # Create an isolated course + topic with exactly 3 authored questions (no extra bank items)
+    iso_course = Course(title="Isolated Adaptive Course", status="published", creator_id=teacher.id)
+    db_session.add(iso_course)
+    db_session.commit()
+
+    iso_topic = Topic(course_id=iso_course.id, title="Adaptive Topic", order=1)
+    iso_enr = Enrollment(student_id=student.id, course_id=iso_course.id, status="active")
+    db_session.add_all([iso_topic, iso_enr])
+    db_session.commit()
+
+    q1 = Question(
+        course_id=iso_course.id,
+        topic_id=iso_topic.id,
+        author_id=teacher.id,
+        type="true_false",
+        difficulty="easy",
+        points=1,
+        prompt="Q1 Easy",
+        payload={},
+        answer_key={"correct_bool": True},
+    )
+    q2 = Question(
+        course_id=iso_course.id,
+        topic_id=iso_topic.id,
+        author_id=teacher.id,
+        type="true_false",
+        difficulty="medium",
+        points=1,
+        prompt="Q2 Medium",
+        payload={},
+        answer_key={"correct_bool": True},
+    )
+    q3 = Question(
+        course_id=iso_course.id,
+        topic_id=iso_topic.id,
+        author_id=teacher.id,
+        type="true_false",
+        difficulty="hard",
+        points=1,
+        prompt="Q3 Hard",
+        payload={},
+        answer_key={"correct_bool": True},
+    )
+    db_session.add_all([q1, q2, q3])
+    db_session.commit()
+
+    asm_3 = Assessment(
+        course_id=iso_course.id,
+        topic_id=iso_topic.id,
+        creator_id=teacher.id,
+        title="3-Question Adaptive Practice",
+        type="adaptive",
+        status="published",
+        total_points=3,
+    )
+    db_session.add(asm_3)
+    db_session.commit()
+
+    db_session.add_all([
+        AssessmentQuestion(assessment_id=asm_3.id, question_id=q1.id, order=0, points=1, question_version=1),
+        AssessmentQuestion(assessment_id=asm_3.id, question_id=q2.id, order=1, points=1, question_version=1),
+        AssessmentQuestion(assessment_id=asm_3.id, question_id=q3.id, order=2, points=1, question_version=1),
+    ])
+    db_session.commit()
+
+    # Start attempt (default medium difficulty -> starts with q2)
+    res_start = client_with_db.post(
+        f"/api/v1/assessments/{asm_3.id}/attempts",
+        json={"initial_difficulty": "medium"},
+        headers=hdr,
+    )
+    assert res_start.status_code == 201
+    start_data = res_start.json()
+    att_id = start_data["id"]
+    assert len(start_data["questions"]) == 3
+
+    # Answer Q2 (medium) correctly -> next should escalate to Q3 (hard), NOT return None
+    res_put1 = client_with_db.put(
+        f"/api/v1/attempts/{att_id}/responses/{q2.id}",
+        json={"student_response": True},
+        headers=hdr,
+    )
+    assert res_put1.status_code == 200
+
+    res_next1 = client_with_db.post(f"/api/v1/attempts/{att_id}/next-question", headers=hdr)
+    assert res_next1.status_code == 200
+    next1 = res_next1.json()
+    assert next1["question"] is not None
+    assert next1["question"]["id"] == str(q3.id)
+    assert next1["current_difficulty"] == "hard"
+    assert "answer_key" not in next1["question"]
+
+    # Answer Q3 (hard) incorrectly -> next should de-escalate and serve remaining Q1 (easy)
+    res_put2 = client_with_db.put(
+        f"/api/v1/attempts/{att_id}/responses/{q3.id}",
+        json={"student_response": False},
+        headers=hdr,
+    )
+    assert res_put2.status_code == 200
+
+    res_next2 = client_with_db.post(f"/api/v1/attempts/{att_id}/next-question", headers=hdr)
+    assert res_next2.status_code == 200
+    next2 = res_next2.json()
+    assert next2["question"] is not None
+    assert next2["question"]["id"] == str(q1.id)
+    assert next2["current_difficulty"] == "medium"
+
+    # Answer Q1 (easy) correctly and submit attempt
+    res_put3 = client_with_db.put(
+        f"/api/v1/attempts/{att_id}/responses/{q1.id}",
+        json={"student_response": True},
+        headers=hdr,
+    )
+    assert res_put3.status_code == 200
+
+    res_sub = client_with_db.post(f"/api/v1/attempts/{att_id}/submit", headers=hdr)
+    assert res_sub.status_code == 200
+    result = res_sub.json()
+    assert len(result["responses"]) == 3
+    assert all(r["feedback"] != "Unanswered" for r in result["responses"])
+    # 2 out of 3 correct -> 66.67%
+    assert float(result["score_percent"]) == pytest.approx(66.67, abs=0.01)
+
+
+def test_adaptive_bank_fallback_persists_snapshot_across_requests(
+    client_with_db: TestClient, seed_outbox_context
+):
+    """When all authored questions are answered and /next-question appends a bank item, snapshot_data must persist."""
+    ctx = seed_outbox_context
+    student = ctx["student"]
+    asm_ad = ctx["asm_adaptive"]
+    q_easy = ctx["q_easy"]
+    hdr = auth_header(student)
+
+    res_start = client_with_db.post(
+        f"/api/v1/assessments/{asm_ad.id}/attempts",
+        json={"initial_difficulty": "easy"},
+        headers=hdr,
+    )
+    assert res_start.status_code == 201
+    att_id = res_start.json()["id"]
+
+    client_with_db.put(
+        f"/api/v1/attempts/{att_id}/responses/{q_easy.id}",
+        json={"student_response": True},
+        headers=hdr,
+    )
+
+    res_next = client_with_db.post(f"/api/v1/attempts/{att_id}/next-question", headers=hdr)
+    assert res_next.status_code == 200
+    next_q = res_next.json()["question"]
+    assert next_q is not None
+
+    # Recording a response to the dynamically appended bank question must succeed across DB sessions
+    res_put_next = client_with_db.put(
+        f"/api/v1/attempts/{att_id}/responses/{next_q['id']}",
+        json={"student_response": True},
+        headers=hdr,
+    )
+    assert res_put_next.status_code == 200
+
+    res_sub = client_with_db.post(f"/api/v1/attempts/{att_id}/submit", headers=hdr)
+    assert res_sub.status_code == 200
+    assert len(res_sub.json()["responses"]) == 2
+    assert float(res_sub.json()["score_percent"]) == 100.0
+
+
+def test_adaptive_next_question_preserves_snapshot_isolation(
+    client_with_db: TestClient, db_session: Session, seed_outbox_context
+):
+    """Mutating an unanswered question in DB after attempt start must not mutate /next-question output (DEC-P6-001)."""
+    ctx = seed_outbox_context
+    teacher = ctx["teacher"]
+    student = ctx["student"]
+    course = ctx["course"]
+    topic = ctx["topic"]
+    q_easy = ctx["q_easy"]
+    q_med = ctx["q_med"]
+    hdr = auth_header(student)
+
+    asm_iso = Assessment(
+        course_id=course.id,
+        topic_id=topic.id,
+        creator_id=teacher.id,
+        title="Snapshot Adaptive Quiz",
+        type="adaptive",
+        status="published",
+        total_points=3,
+    )
+    db_session.add(asm_iso)
+    db_session.commit()
+    db_session.add_all([
+        AssessmentQuestion(assessment_id=asm_iso.id, question_id=q_easy.id, order=0, points=1, question_version=1),
+        AssessmentQuestion(assessment_id=asm_iso.id, question_id=q_med.id, order=1, points=2, question_version=1),
+    ])
+    db_session.commit()
+
+    orig_med_prompt = q_med.prompt
+    res_start = client_with_db.post(
+        f"/api/v1/assessments/{asm_iso.id}/attempts",
+        json={"initial_difficulty": "easy"},
+        headers=hdr,
+    )
+    att_id = res_start.json()["id"]
+
+    # Mutate q_med prompt directly in DB after snapshot creation
+    q_med.prompt = "MUTATED BANK PROMPT"
+    db_session.commit()
+
+    client_with_db.put(
+        f"/api/v1/attempts/{att_id}/responses/{q_easy.id}",
+        json={"student_response": True},
+        headers=hdr,
+    )
+
+    res_next = client_with_db.post(f"/api/v1/attempts/{att_id}/next-question", headers=hdr)
+    assert res_next.status_code == 200
+    assert res_next.json()["question"]["prompt"] == orig_med_prompt

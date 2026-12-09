@@ -26,6 +26,7 @@ from app.schemas.curriculum import (
     TopicResponse,
 )
 from app.services.audit_service import log_audit_event
+from app.services.curriculum_service import CurriculumService
 from app.services.dag_service import DAGService
 
 
@@ -193,16 +194,7 @@ class CourseService:
                     .all()
                 )
                 resource_responses = [
-                    ResourceResponse(
-                        id=res.id,
-                        lesson_id=res.lesson_id,
-                        course_id=course.id,
-                        title=res.title,
-                        type=res.type,
-                        content_or_url=res.content_or_url,
-                        file_size_bytes=res.file_size_bytes,
-                        created_at=res.created_at,
-                    )
+                    CurriculumService.build_resource_response(res, course.id)
                     for res in resources
                 ]
 

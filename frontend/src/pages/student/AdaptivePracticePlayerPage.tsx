@@ -2,7 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Assessment, QuestionData, Difficulty } from '../../types';
 import { AssessmentPlayerShell } from '../../components/student/AssessmentPlayerShell';
 import { QuestionRenderer } from '../../components/student/QuestionRenderer';
-import { evaluateQuestionAnswer, getNextAdaptiveQuestion, determineMasteryStatus } from '../../utils/studentLogic';
+import {
+  evaluateQuestionAnswer,
+  getNextAdaptiveQuestion,
+  determineMasteryStatus,
+  isQuestionAnswerProvided,
+  computeRemainingSeconds,
+  findFirstUnansweredIndex,
+  buildInitialAdaptiveSession,
+} from '../../utils/studentLogic';
 import { authApi } from '../../services/api/authApi';
 import {
   assessmentApi,
@@ -42,20 +50,28 @@ export const AdaptivePracticePlayerPage: React.FC<AdaptivePracticePlayerPageProp
   const isBackendMode = Boolean(authApi.getAccessToken() && isUuid(assessment?.id));
   const isAdaptiveAssessment = assessment?.type === 'adaptive';
 
+  const offlinePool = React.useMemo(() => {
+    if (!assessment) return [];
+    const courseQuestions = questions.filter((q) => q.courseId === assessment.courseId && q.status === 'approved');
+    if (assessment.questionIds && assessment.questionIds.length > 0) {
+      const idSet = new Set(assessment.questionIds);
+      const scoped = courseQuestions.filter((q) => idSet.has(q.id));
+      if (scoped.length > 0) return scoped;
+    }
+    return courseQuestions;
+  }, [assessment, questions]);
+
   const [attemptId, setAttemptId] = useState<string | null>(null);
   const [attemptLoading, setAttemptLoading] = useState<boolean>(isBackendMode);
   const [attemptError, setAttemptError] = useState<string | null>(null);
   const [backendDifficulty, setBackendDifficulty] = useState<Difficulty>('medium');
+  const [totalAttemptQuestions, setTotalAttemptQuestions] = useState<number>(0);
+  const [remainingSeconds, setRemainingSeconds] = useState<number | undefined>(undefined);
   const startedIdRef = useRef<string | null>(null);
 
   const [sessionQuestions, setSessionQuestions] = useState<QuestionData[]>(() => {
     if (isBackendMode || !assessment) return [];
-    const courseQuestions = questions.filter((q) => q.courseId === assessment.courseId && q.status === 'approved');
-    const scopedQuestions = assessment.questionIds?.length
-      ? courseQuestions.filter((q) => assessment.questionIds.includes(q.id))
-      : courseQuestions;
-    const pool = scopedQuestions.length > 0 ? scopedQuestions : courseQuestions;
-    const startQ = pool.find((q) => q.difficulty === 'medium') || pool[0];
+    const startQ = offlinePool.find((q) => q.difficulty === 'medium') || offlinePool[0];
     return startQ ? [startQ] : [];
   });
 
@@ -81,29 +97,9 @@ export const AdaptivePracticePlayerPage: React.FC<AdaptivePracticePlayerPageProp
       const attempt = await assessmentApi.startAttempt(assessment.id, 'medium');
       if (!isMounted) return;
       setAttemptId(attempt.id);
-      setBackendDifficulty((attempt.current_difficulty as Difficulty) || 'medium');
-
-      let mapped = (attempt.questions || []).map((sq) =>
-        mapBackendAttemptQuestionToQuestionData(sq, assessment.courseId, assessment.topicId || '')
-      );
-
-      if (mapped.length === 0 && assessment.type === 'adaptive') {
-        const nextRes = await assessmentApi.getNextAdaptiveQuestion(attempt.id);
-        if (!isMounted) return;
-        setBackendDifficulty(nextRes.current_difficulty);
-        if (nextRes.question) {
-          mapped = [
-            mapBackendAttemptQuestionToQuestionData(
-              nextRes.question,
-              assessment.courseId,
-              assessment.topicId || ''
-            ),
-          ];
-        }
-      }
-
-      if (!isMounted) return;
-      setSessionQuestions(mapped);
+      const initialDiff = (attempt.current_difficulty as Difficulty) || 'medium';
+      setBackendDifficulty(initialDiff);
+      setRemainingSeconds(computeRemainingSeconds(attempt.deadline_at));
 
       const restored: Record<string, any> = {};
       for (const r of attempt.responses || []) {
@@ -112,6 +108,45 @@ export const AdaptivePracticePlayerPage: React.FC<AdaptivePracticePlayerPageProp
         }
       }
       setAnswers(restored);
+
+      const allMapped = (attempt.questions || []).map((sq) =>
+        mapBackendAttemptQuestionToQuestionData(sq, assessment.courseId, assessment.topicId || '')
+      );
+
+      if (allMapped.length === 0 && isAdaptiveAssessment) {
+        const nextRes = await assessmentApi.getNextAdaptiveQuestion(attempt.id);
+        if (!isMounted) return;
+        setBackendDifficulty(nextRes.current_difficulty);
+        if (nextRes.question) {
+          const firstQ = mapBackendAttemptQuestionToQuestionData(
+            nextRes.question,
+            assessment.courseId,
+            assessment.topicId || ''
+          );
+          setSessionQuestions([firstQ]);
+          setTotalAttemptQuestions(1);
+          setCurrentIndex(0);
+        } else {
+          setSessionQuestions([]);
+          setTotalAttemptQuestions(0);
+        }
+        return;
+      }
+
+      if (isAdaptiveAssessment) {
+        const { sessionQuestions: initialQueue, currentIndex: resumeIdx } = buildInitialAdaptiveSession(
+          allMapped,
+          attempt.responses || [],
+          initialDiff
+        );
+        setSessionQuestions(initialQueue);
+        setTotalAttemptQuestions(allMapped.length);
+        setCurrentIndex(resumeIdx);
+      } else {
+        setSessionQuestions(allMapped);
+        setTotalAttemptQuestions(allMapped.length);
+        setCurrentIndex(findFirstUnansweredIndex(allMapped, restored));
+      }
     };
 
     initAttempt()
@@ -126,13 +161,11 @@ export const AdaptivePracticePlayerPage: React.FC<AdaptivePracticePlayerPageProp
     return () => {
       isMounted = false;
     };
-  }, [assessment?.id, assessment?.type, isBackendMode]);
+  }, [assessment?.id, assessment?.type, isAdaptiveAssessment, isBackendMode]);
 
   const targetSessionLength = isBackendMode
-    ? isAdaptiveAssessment
-      ? 5
-      : Math.max(1, sessionQuestions.length)
-    : 5;
+    ? Math.max(1, totalAttemptQuestions)
+    : Math.max(1, offlinePool.length);
   const currentQuestion = sessionQuestions[currentIndex];
   const isLastQuestion = currentIndex >= targetSessionLength - 1;
 
@@ -147,7 +180,7 @@ export const AdaptivePracticePlayerPage: React.FC<AdaptivePracticePlayerPageProp
 
   const finalizeBackendSession = async (activeAttemptId: string) => {
     const result = await assessmentApi.submitAttempt(activeAttemptId);
-    const total = result.responses?.length || sessionQuestions.length;
+    const total = result.responses?.length || totalAttemptQuestions || sessionQuestions.length;
     const corrects = (result.responses || []).filter((r) => r.is_correct === true).length;
     const incorrects = Math.max(0, total - corrects);
     const scorePercent = Math.round(Number(result.score_percent ?? 0));
@@ -162,6 +195,41 @@ export const AdaptivePracticePlayerPage: React.FC<AdaptivePracticePlayerPageProp
       masteryStatus,
       xpAwarded: 120,
       fromBackend: true,
+    });
+  };
+
+  const finalizeOfflineSession = (
+    evaluatedMap: Record<string, { isCorrect: boolean; score: number; maxScore: number }>
+  ) => {
+    let earned = 0;
+    let possible = 0;
+    let corrects = 0;
+    let incorrects = 0;
+
+    for (const q of offlinePool) {
+      const ev = evaluatedMap[q.id];
+      if (ev) {
+        earned += ev.score;
+        possible += ev.maxScore;
+        if (ev.isCorrect) corrects += 1;
+        else incorrects += 1;
+      } else {
+        possible += q.points || 1;
+        incorrects += 1;
+      }
+    }
+
+    const scorePercent = possible > 0 ? Math.round((earned / possible) * 100) : 0;
+    const masteryStatus = determineMasteryStatus(scorePercent);
+
+    onFinishPractice({
+      assessmentId: assessment.id,
+      scorePercent,
+      totalQuestions: offlinePool.length || sessionQuestions.length,
+      correctCount: corrects,
+      incorrectCount: incorrects,
+      masteryStatus,
+      xpAwarded: 120,
     });
   };
 
@@ -186,8 +254,15 @@ export const AdaptivePracticePlayerPage: React.FC<AdaptivePracticePlayerPageProp
               assessment.courseId,
               assessment.topicId || ''
             );
-            setSessionQuestions((prev) => [...prev, nextQ]);
-            setCurrentIndex((prev) => prev + 1);
+            setSessionQuestions((prev) => {
+              const existingIdx = prev.findIndex((q) => q.id === nextQ.id);
+              if (existingIdx >= 0) {
+                setCurrentIndex(existingIdx);
+                return prev;
+              }
+              setCurrentIndex(prev.length);
+              return [...prev, nextQ];
+            });
           } else {
             await finalizeBackendSession(attemptId);
           }
@@ -208,48 +283,29 @@ export const AdaptivePracticePlayerPage: React.FC<AdaptivePracticePlayerPageProp
       setTimeout(() => {
         setIsSubmitting(false);
         const evalResult = evaluateQuestionAnswer(currentQuestion, currentAnswer);
-        setEvaluations((prev) => ({ ...prev, [currentQuestion.id]: evalResult }));
+        const updatedEvaluations = { ...evaluations, [currentQuestion.id]: evalResult };
+        setEvaluations(updatedEvaluations);
         setShowFeedback(true);
       }, 300);
     } else {
-      // Step 2: Advance to next question or complete session
+      // Step 2: Advance to next question or complete session (offline mode)
       setShowFeedback(false);
+      let activeEvaluations = evaluations;
+      if (forceSubmit && currentQuestion && isQuestionAnswerProvided(currentAnswer) && !evaluations[currentQuestion.id]) {
+        const evalResult = evaluateQuestionAnswer(currentQuestion, currentAnswer);
+        activeEvaluations = { ...evaluations, [currentQuestion.id]: evalResult };
+        setEvaluations(activeEvaluations);
+      }
 
       if (isLastQuestion || forceSubmit) {
-        let earned = 0;
-        let possible = 0;
-        let corrects = 0;
-        let incorrects = 0;
-
-        for (const q of sessionQuestions) {
-          const ev = evaluations[q.id];
-          if (ev) {
-            earned += ev.score;
-            possible += ev.maxScore;
-            if (ev.isCorrect) corrects += 1;
-            else incorrects += 1;
-          }
-        }
-
-        const scorePercent = possible > 0 ? Math.round((earned / possible) * 100) : 0;
-        const masteryStatus = determineMasteryStatus(scorePercent);
-
-        onFinishPractice({
-          assessmentId: assessment.id,
-          scorePercent,
-          totalQuestions: sessionQuestions.length,
-          correctCount: corrects,
-          incorrectCount: incorrects,
-          masteryStatus,
-          xpAwarded: 120,
-        });
+        finalizeOfflineSession(activeEvaluations);
       } else {
-        const lastEval = evaluations[currentQuestion.id];
+        const lastEval = activeEvaluations[currentQuestion.id];
         const usedIds = sessionQuestions.map((q) => q.id);
         const nextQ = getNextAdaptiveQuestion(
-          questions.filter((q) => q.courseId === assessment.courseId && q.status === 'approved'),
+          offlinePool,
           currentQuestion.difficulty as Difficulty,
-          lastEval?.isCorrect || false,
+          lastEval?.isCorrect ?? null,
           usedIds
         );
 
@@ -257,15 +313,7 @@ export const AdaptivePracticePlayerPage: React.FC<AdaptivePracticePlayerPageProp
           setSessionQuestions((prev) => [...prev, nextQ]);
           setCurrentIndex((prev) => prev + 1);
         } else {
-          onFinishPractice({
-            assessmentId: assessment.id,
-            scorePercent: 85,
-            totalQuestions: sessionQuestions.length,
-            correctCount: sessionQuestions.length,
-            incorrectCount: 0,
-            masteryStatus: 'mastered',
-            xpAwarded: 120,
-          });
+          finalizeOfflineSession(activeEvaluations);
         }
       }
     }
@@ -304,10 +352,11 @@ export const AdaptivePracticePlayerPage: React.FC<AdaptivePracticePlayerPageProp
   return (
     <AssessmentPlayerShell
       title={assessment.title}
-      type="adaptive"
+      type={assessment.type}
       currentQuestionIndex={currentIndex}
       totalQuestions={targetSessionLength}
       timeLimitMinutes={assessment.timeLimitMinutes}
+      remainingSeconds={remainingSeconds}
       onTimerExpire={() => handleSubmitOrContinue(true)}
       onExit={onExit}
       onSubmitAnswer={() => handleSubmitOrContinue(false)}

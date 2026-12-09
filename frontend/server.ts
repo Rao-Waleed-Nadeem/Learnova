@@ -372,10 +372,20 @@ app.use('/api/v1', async (req, res) => {
       headers,
     };
 
-    if (req.method !== 'GET' && req.method !== 'HEAD' && req.body && Object.keys(req.body).length > 0) {
-      fetchOptions.body = JSON.stringify(req.body);
-      if (!headers['content-type']) {
-        headers['content-type'] = 'application/json';
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const reqContentType = (req.headers['content-type'] || '').toLowerCase();
+      if (reqContentType.includes('application/json')) {
+        if (req.body && Object.keys(req.body).length > 0) {
+          fetchOptions.body = JSON.stringify(req.body);
+        }
+      } else {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        if (chunks.length > 0) {
+          fetchOptions.body = Buffer.concat(chunks);
+        }
       }
     }
 

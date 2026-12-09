@@ -376,3 +376,171 @@ def test_catalog_exposes_creator_name_and_assigned_teacher_fallback(
     by_title = {item["title"]: item for item in res.json()}
     assert by_title["Direct Creator Course"]["creator_name"] == teacher1.full_name
     assert by_title["Assigned Teacher Course"]["creator_name"] == teacher2.full_name
+
+
+def test_upload_and_download_resource_file_end_to_end(
+    client_with_db: TestClient, db_session: Session, seed_test_users, monkeypatch, tmp_path
+):
+    """Teacher uploads file to backend/media/ and enrolled student downloads and previews it securely."""
+    from app.core.config import settings
+    from app.models.enrollment import Enrollment
+
+    monkeypatch.setattr(settings, "MEDIA_DIR", str(tmp_path))
+
+    teacher = seed_test_users["teacher1"]
+    student = seed_test_users["student"]
+
+    course = Course(title="Media Storage Course", status="published", creator_id=teacher.id)
+    db_session.add(course)
+    db_session.flush()
+
+    topic = Topic(course_id=course.id, title="Topic 1", order=1)
+    db_session.add(topic)
+    db_session.flush()
+
+    lesson = Lesson(topic_id=topic.id, title="Lesson 1", order=1)
+    db_session.add(lesson)
+    db_session.flush()
+
+    enrollment = Enrollment(student_id=student.id, course_id=course.id, status="active")
+    db_session.add(enrollment)
+    db_session.commit()
+
+    pdf_bytes = b"%PDF-1.4\n%Learnova test PDF payload\n%%EOF"
+    res_up = client_with_db.post(
+        f"/api/v1/lessons/{lesson.id}/resources/upload",
+        files={"file": ("lecture notes (v1).pdf", pdf_bytes, "application/pdf")},
+        headers=auth_header(teacher),
+    )
+    assert res_up.status_code == 201
+    up_data = res_up.json()
+    assert up_data["is_uploaded_file"] is True
+    assert up_data["original_filename"] == "lecture_notes_v1.pdf"
+    assert up_data["download_url"] == f"/api/v1/resources/{up_data['id']}/download"
+    assert up_data["file_size_bytes"] == len(pdf_bytes)
+    assert up_data["content_or_url"].startswith(f"media://resources/{course.id}/{lesson.id}/")
+    assert str(tmp_path) not in up_data["content_or_url"]
+
+    # Confirm physical file exists under tmp_path/resources/{course_id}/{lesson_id}/
+    stored_rel = up_data["content_or_url"][len("media://") :]
+    physical_file = tmp_path / stored_rel
+    assert physical_file.is_file()
+    assert physical_file.read_bytes() == pdf_bytes
+
+    # Enrolled student downloads file (attachment)
+    res_dl = client_with_db.get(up_data["download_url"], headers=auth_header(student))
+    assert res_dl.status_code == 200
+    assert res_dl.content == pdf_bytes
+    assert "attachment" in res_dl.headers.get("content-disposition", "")
+    assert "lecture_notes_v1.pdf" in res_dl.headers.get("content-disposition", "")
+    assert res_dl.headers.get("x-content-type-options") == "nosniff"
+
+    # Enrolled student previews PDF inline
+    res_inline = client_with_db.get(f"{up_data['download_url']}?inline=true", headers=auth_header(student))
+    assert res_inline.status_code == 200
+    assert res_inline.content == pdf_bytes
+    assert "inline" in res_inline.headers.get("content-disposition", "")
+
+
+def test_upload_resource_validation_and_authorization(
+    client_with_db: TestClient, db_session: Session, seed_test_users, monkeypatch, tmp_path
+):
+    """Upload enforces extension/empty checks and RBAC; download enforces active enrollment."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "MEDIA_DIR", str(tmp_path))
+
+    teacher1 = seed_test_users["teacher1"]
+    teacher2 = seed_test_users["teacher2"]
+    student = seed_test_users["student"]
+
+    course = Course(title="Auth Media Course", status="published", creator_id=teacher1.id)
+    db_session.add(course)
+    db_session.flush()
+    topic = Topic(course_id=course.id, title="T1", order=1)
+    db_session.add(topic)
+    db_session.flush()
+    lesson = Lesson(topic_id=topic.id, title="L1", order=1)
+    db_session.add(lesson)
+    db_session.commit()
+
+    # 1. Student cannot upload
+    res_stu = client_with_db.post(
+        f"/api/v1/lessons/{lesson.id}/resources/upload",
+        files={"file": ("notes.txt", b"hello", "text/plain")},
+        headers=auth_header(student),
+    )
+    assert res_stu.status_code == 403
+
+    # 2. Unassigned teacher cannot upload
+    res_t2 = client_with_db.post(
+        f"/api/v1/lessons/{lesson.id}/resources/upload",
+        files={"file": ("notes.txt", b"hello", "text/plain")},
+        headers=auth_header(teacher2),
+    )
+    assert res_t2.status_code == 403
+
+    # 3. Unsupported executable extension rejected (422)
+    res_bad_ext = client_with_db.post(
+        f"/api/v1/lessons/{lesson.id}/resources/upload",
+        files={"file": ("payload.exe", b"MZ", "application/octet-stream")},
+        headers=auth_header(teacher1),
+    )
+    assert res_bad_ext.status_code == 422
+
+    # 4. Empty file rejected (422)
+    res_empty = client_with_db.post(
+        f"/api/v1/lessons/{lesson.id}/resources/upload",
+        files={"file": ("empty.txt", b"", "text/plain")},
+        headers=auth_header(teacher1),
+    )
+    assert res_empty.status_code == 422
+
+    # 5. Valid upload by teacher1, but unenrolled student cannot download (403)
+    res_ok = client_with_db.post(
+        f"/api/v1/lessons/{lesson.id}/resources/upload",
+        files={"file": ("study.txt", b"Unit notes", "text/plain")},
+        headers=auth_header(teacher1),
+    )
+    assert res_ok.status_code == 201
+    dl_url = res_ok.json()["download_url"]
+
+    res_unenrolled = client_with_db.get(dl_url, headers=auth_header(student))
+    assert res_unenrolled.status_code == 403
+
+
+def test_delete_resource_cleans_up_media_file(
+    client_with_db: TestClient, db_session: Session, seed_test_users, monkeypatch, tmp_path
+):
+    """Deleting an uploaded resource also deletes the stored file from backend/media."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "MEDIA_DIR", str(tmp_path))
+    teacher = seed_test_users["teacher1"]
+
+    course = Course(title="Cleanup Course", status="published", creator_id=teacher.id)
+    db_session.add(course)
+    db_session.flush()
+    topic = Topic(course_id=course.id, title="T1", order=1)
+    db_session.add(topic)
+    db_session.flush()
+    lesson = Lesson(topic_id=topic.id, title="L1", order=1)
+    db_session.add(lesson)
+    db_session.commit()
+
+    res_up = client_with_db.post(
+        f"/api/v1/lessons/{lesson.id}/resources/upload",
+        files={"file": ("handout.md", b"# Handout\nRead carefully.", "text/markdown")},
+        headers=auth_header(teacher),
+    )
+    assert res_up.status_code == 201
+    up_data = res_up.json()
+    physical_file = tmp_path / up_data["content_or_url"][len("media://") :]
+    assert physical_file.is_file()
+
+    res_del = client_with_db.delete(
+        f"/api/v1/resources/{up_data['id']}",
+        headers=auth_header(teacher),
+    )
+    assert res_del.status_code == 204
+    assert not physical_file.exists()

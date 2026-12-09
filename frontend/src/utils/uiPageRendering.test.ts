@@ -4,12 +4,15 @@ import React from 'react';
 import { renderToString } from 'react-dom/server';
 
 import { storage, CURRENT_ADMIN, CURRENT_TEACHER, CURRENT_STUDENT } from '../services/storageService.ts';
-import { Course, Topic, Lesson, Assessment } from '../types/index.ts';
+import { Course, Topic, Lesson, Assessment, QuestionData, AssessmentAttempt, LearningResource } from '../types/index.ts';
+import { mapBackendResourceToResource } from '../services/api/coursesApi.ts';
 
 // Student Portal Pages
 import { StudentDashboardPage } from '../pages/student/StudentDashboardPage.tsx';
 import { CourseCatalogPage } from '../pages/student/CourseCatalogPage.tsx';
 import { CourseLearningMapPage } from '../pages/student/CourseLearningMapPage.tsx';
+import { LessonWorkspacePage } from '../pages/student/LessonWorkspacePage.tsx';
+import { AdaptivePracticePlayerPage } from '../pages/student/AdaptivePracticePlayerPage.tsx';
 import { ProgressAnalyticsPage } from '../pages/student/ProgressAnalyticsPage.tsx';
 import { AchievementsBadgesPage } from '../pages/student/AchievementsBadgesPage.tsx';
 import { LeaderboardPage } from '../pages/student/LeaderboardPage.tsx';
@@ -222,6 +225,170 @@ describe('UI Rendering & Studio-Grade Micro-Interactions Verification', () => {
       assert.ok(html.includes('No enrolled courses yet'), 'Must show empty-state heading');
       assert.ok(html.includes('Browse Course Catalog'), 'Must show catalog CTA');
       assert.ok(!html.includes('Topic Mastery Matrix'), 'Must not show mastery matrix for unenrolled courses');
+    });
+
+    it('ProgressAnalyticsPage displays Assessment History count for enrolled course attempts', () => {
+      const sampleAttempts: AssessmentAttempt[] = [
+        {
+          id: 'att-hist-1',
+          learnerId: CURRENT_STUDENT.id,
+          learnerName: CURRENT_STUDENT.name,
+          assessmentId: mockAssessment.id,
+          assessmentTitle: '3-Question Adaptive Practice',
+          courseId: mockCourse.id,
+          topicId: mockTopic.id,
+          scorePercent: 67,
+          status: 'completed',
+          rawStatus: 'graded',
+          attemptNumber: 1,
+          completedAt: '2026-12-09T10:00:00Z',
+        },
+        {
+          id: 'att-hist-2',
+          learnerId: CURRENT_STUDENT.id,
+          learnerName: CURRENT_STUDENT.name,
+          assessmentId: mockAssessment.id,
+          assessmentTitle: '3-Question Adaptive Practice',
+          courseId: mockCourse.id,
+          topicId: mockTopic.id,
+          scorePercent: 100,
+          status: 'completed',
+          rawStatus: 'graded',
+          attemptNumber: 2,
+          completedAt: '2026-12-09T11:00:00Z',
+        },
+      ];
+      const activeEnrollment = {
+        id: 'enr-hist-1',
+        studentId: CURRENT_STUDENT.id,
+        courseId: mockCourse.id,
+        status: 'active' as const,
+        enrolledAt: '2026-10-01T10:00:00Z',
+        progressPercent: 50,
+      };
+      const html = renderToString(
+        React.createElement(ProgressAnalyticsPage, {
+          courses,
+          topics,
+          lessons,
+          enrollments: [activeEnrollment],
+          masteryStates,
+          attempts: sampleAttempts,
+          completions,
+          onNavigate: () => {},
+        })
+      );
+      assert.ok(html.includes('Assessment History (<!-- -->2<!-- -->)') || html.includes('Assessment History (2)'), 'Must display exact course attempt count');
+    });
+
+    it('AdaptivePracticePlayerPage renders exact authored question count (3 instead of hardcoded 5)', () => {
+      const sampleQuestions: QuestionData[] = [
+        {
+          id: 'q-ad-1',
+          courseId: mockCourse.id,
+          topicId: mockTopic.id,
+          type: 'true_false',
+          prompt: 'Adaptive Question 1',
+          difficulty: 'easy',
+          points: 1,
+          status: 'approved',
+          correctBool: true,
+          createdAt: '',
+          updatedAt: '',
+        },
+        {
+          id: 'q-ad-2',
+          courseId: mockCourse.id,
+          topicId: mockTopic.id,
+          type: 'true_false',
+          prompt: 'Adaptive Question 2',
+          difficulty: 'medium',
+          points: 1,
+          status: 'approved',
+          correctBool: true,
+          createdAt: '',
+          updatedAt: '',
+        },
+        {
+          id: 'q-ad-3',
+          courseId: mockCourse.id,
+          topicId: mockTopic.id,
+          type: 'true_false',
+          prompt: 'Adaptive Question 3',
+          difficulty: 'hard',
+          points: 1,
+          status: 'approved',
+          correctBool: true,
+          createdAt: '',
+          updatedAt: '',
+        },
+      ];
+      const threeQuestionAdaptive: Assessment = {
+        id: 'asm-ad-3',
+        courseId: mockCourse.id,
+        topicId: mockTopic.id,
+        title: '3-Question Adaptive Assessment',
+        type: 'adaptive',
+        instructions: 'Answer all 3 questions.',
+        questionIds: sampleQuestions.map((q) => q.id),
+        status: 'published',
+        createdAt: '2026-10-01T10:00:00Z',
+        updatedAt: '2026-10-01T10:00:00Z',
+      };
+      const html = renderToString(
+        React.createElement(AdaptivePracticePlayerPage, {
+          assessment: threeQuestionAdaptive,
+          questions: sampleQuestions,
+          onFinishPractice: () => {},
+          onExit: () => {},
+        })
+      );
+      assert.ok(html.includes('Adaptive Practice'));
+      assert.ok(html.includes('of <!-- -->3') || html.includes('of 3'));
+      assert.ok(!html.includes('of <!-- -->5') && !html.includes('of 5'));
+    });
+
+    it('LessonWorkspacePage renders Download & Read actions for uploaded backend media resources', () => {
+      const mappedUploaded = mapBackendResourceToResource(
+        {
+          id: 'res-media-1',
+          lesson_id: mockLesson.id,
+          course_id: mockCourse.id,
+          title: 'Lecture Notes',
+          type: 'document',
+          content_or_url: 'media://resources/c1/l1/abc123_lecture_notes.pdf',
+          file_size_bytes: 20480,
+          is_uploaded_file: true,
+          original_filename: 'lecture_notes.pdf',
+          download_url: '/api/v1/resources/res-media-1/download',
+          created_at: '2026-12-09T10:00:00Z',
+          updated_at: '2026-12-09T10:00:00Z',
+        },
+        mockCourse.id,
+        mockLesson.id
+      );
+      assert.equal(mappedUploaded.isUploadedFile, true);
+      assert.equal(mappedUploaded.originalFilename, 'lecture_notes.pdf');
+      assert.equal(mappedUploaded.fileSize, '20.0 KB');
+
+      const html = renderToString(
+        React.createElement(LessonWorkspacePage, {
+          courseId: mockCourse.id,
+          topicId: mockTopic.id,
+          lessonId: mockLesson.id,
+          courses,
+          topics,
+          lessons,
+          resources: [mappedUploaded as LearningResource],
+          isCompleted: false,
+          onMarkComplete: () => {},
+          onNavigate: () => {},
+        })
+      );
+      assert.ok(html.includes('lecture_notes.pdf'));
+      assert.ok(html.includes('Download'));
+      assert.ok(html.includes('Read'));
+      assert.ok(!html.includes('media://resources/'));
     });
 
     it('AchievementsBadgesPage renders cleanly with view-enter-animation and interactive-card', () => {

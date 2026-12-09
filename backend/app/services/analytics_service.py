@@ -47,6 +47,13 @@ from app.services.question_service import QuestionService
 logger = logging.getLogger("learnova.services.analytics")
 
 
+def _to_rounded_int(val: object) -> Optional[int]:
+    """Convert numeric/Decimal score values into rounded integer percentages for analytics DTOs."""
+    if val is None:
+        return None
+    return int(round(float(val)))
+
+
 class AnalyticsService:
     """Core domain service computing server-authoritative analytics for students and teachers."""
 
@@ -205,7 +212,7 @@ class AnalyticsService:
                     assessment_title=assessment.title,
                     course_id=assessment.course_id,
                     course_title=course_title,
-                    score_percent=att.score_percent,
+                    score_percent=_to_rounded_int(att.score_percent),
                     status=att.status,
                     is_passing=is_passing,
                     submitted_at=att.submitted_at,
@@ -414,7 +421,7 @@ class AnalyticsService:
                         attempt_id=att.id,
                         assessment_id=att.assessment_id,
                         assessment_title=asmt_title,
-                        score_percent=att.score_percent,
+                        score_percent=_to_rounded_int(att.score_percent) or 0,
                         submitted_at=sub_at,
                     )
                 )
@@ -507,7 +514,7 @@ class AnalyticsService:
                     assessment_title=assessment.title,
                     course_id=assessment.course_id,
                     course_title=course_title,
-                    score_percent=att.score_percent,
+                    score_percent=_to_rounded_int(att.score_percent),
                     status=att.status,
                     is_passing=is_passing,
                     attempt_number=att.attempt_number,
@@ -749,11 +756,11 @@ class AnalyticsService:
             completed_asmt_attempts = [
                 a for a in asmt_attempts if a.status in ("graded", "submitted") and a.score_percent is not None
             ]
-            scores = [a.score_percent for a in completed_asmt_attempts if a.score_percent is not None]
+            scores = [float(a.score_percent) for a in completed_asmt_attempts if a.score_percent is not None]
 
             avg_score = int(round(sum(scores) / len(scores))) if scores else None
-            high_score = max(scores) if scores else None
-            low_score = min(scores) if scores else None
+            high_score = int(round(max(scores))) if scores else None
+            low_score = int(round(min(scores))) if scores else None
 
             assessment_summaries.append(
                 AssessmentSummaryItem(

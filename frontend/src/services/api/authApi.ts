@@ -272,7 +272,7 @@ class AuthApiClient {
     }
   }
 
-  public async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  private async fetchWithAuth(path: string, options: RequestInit = {}): Promise<Response> {
     const url = `${API_BASE}${path}`;
     const headers = new Headers(options.headers || {});
     const activeToken = this.getAccessToken();
@@ -283,7 +283,8 @@ class AuthApiClient {
       headers.set('Authorization', `Bearer ${activeToken}`);
     }
 
-    if (options.body && !headers.has('Content-Type')) {
+    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+    if (options.body && !isFormData && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }
 
@@ -355,6 +356,12 @@ class AuthApiClient {
       throw new Error(errorMessage);
     }
 
+    return response;
+  }
+
+  public async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const response = await this.fetchWithAuth(path, options);
+
     if (response.status === 204 || response.headers.get('content-length') === '0') {
       return {} as T;
     }
@@ -365,6 +372,29 @@ class AuthApiClient {
     }
 
     return JSON.parse(text);
+  }
+
+  public async requestBlob(
+    path: string,
+    options: RequestInit = {}
+  ): Promise<{ blob: Blob; filename: string; contentType: string }> {
+    const response = await this.fetchWithAuth(path, options);
+    const contentDisposition = response.headers.get('content-disposition') || '';
+    let filename = 'resource';
+    const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;\n]+)/i);
+    const asciiMatch = contentDisposition.match(/filename="?([^";\n]+)"?/i);
+    if (utf8Match && utf8Match[1]) {
+      try {
+        filename = decodeURIComponent(utf8Match[1].trim());
+      } catch {
+        filename = utf8Match[1].trim();
+      }
+    } else if (asciiMatch && asciiMatch[1]) {
+      filename = asciiMatch[1].trim();
+    }
+    const contentType = response.headers.get('content-type') || 'application/octet-stream';
+    const blob = await response.blob();
+    return { blob, filename, contentType };
   }
 
   public async register(payload: UserRegisterRequest): Promise<TokenResponse> {

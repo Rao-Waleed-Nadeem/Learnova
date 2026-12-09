@@ -56,6 +56,9 @@ export interface LearningResource {
   type: ResourceType;
   contentOrUrl: string;
   fileSize?: string;
+  isUploadedFile?: boolean;
+  originalFilename?: string;
+  downloadUrl?: string;
   updatedAt: string;
   createdAt: string;
 }
@@ -142,6 +145,10 @@ export interface AssessmentAttempt {
   scorePercent: number;
   status: 'in_progress' | 'completed';
   completedAt: string;
+  rawStatus?: string;
+  attemptNumber?: number;
+  startedAt?: string;
+  isPassing?: boolean | null;
 }
 
 export interface TeacherUser {

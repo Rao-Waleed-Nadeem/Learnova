@@ -42,3 +42,7 @@ graphify-out/
 learnova-public-pages/
 learnova-public-pages.rar
 frontend/contact-submissions.json
+
+# Uploaded learning resource media files
+backend/media/*
+!backend/media/.gitkeep

@@ -1,6 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AssessmentType } from '../../types';
 import { Timer, ArrowLeft, AlertTriangle } from 'lucide-react';
+
+const ASSESSMENT_TYPE_LABELS: Record<AssessmentType, string> = {
+  diagnostic: 'Diagnostic',
+  formative: 'Formative Practice',
+  adaptive: 'Adaptive Practice',
+  summative: 'Summative Assessment',
+  final: 'Final Exam',
+};
 
 interface AssessmentPlayerShellProps {
   title: string;
@@ -35,21 +43,46 @@ export const AssessmentPlayerShell: React.FC<AssessmentPlayerShellProps> = ({
 }) => {
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number>(() => {
-    if (initialRemainingSeconds !== undefined) return initialRemainingSeconds;
+    if (initialRemainingSeconds !== undefined) return Math.max(0, initialRemainingSeconds);
     if (timeLimitMinutes) return timeLimitMinutes * 60;
     return 0;
   });
 
   const isTimed = Boolean(timeLimitMinutes && timeLimitMinutes > 0);
+  const onTimerExpireRef = useRef(onTimerExpire);
+  const expiredTriggeredRef = useRef(false);
 
   useEffect(() => {
-    if (!isTimed || secondsLeft <= 0) return;
+    onTimerExpireRef.current = onTimerExpire;
+  }, [onTimerExpire]);
+
+  useEffect(() => {
+    const initialSecs =
+      initialRemainingSeconds !== undefined
+        ? Math.max(0, initialRemainingSeconds)
+        : timeLimitMinutes && timeLimitMinutes > 0
+        ? timeLimitMinutes * 60
+        : 0;
+
+    setSecondsLeft(initialSecs);
+    expiredTriggeredRef.current = false;
+
+    if (!isTimed) return;
+
+    if (initialSecs <= 0) {
+      expiredTriggeredRef.current = true;
+      onTimerExpireRef.current?.();
+      return;
+    }
 
     const interval = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
-          if (onTimerExpire) onTimerExpire();
+          if (!expiredTriggeredRef.current) {
+            expiredTriggeredRef.current = true;
+            onTimerExpireRef.current?.();
+          }
           return 0;
         }
         return prev - 1;
@@ -57,7 +90,7 @@ export const AssessmentPlayerShell: React.FC<AssessmentPlayerShellProps> = ({
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isTimed, secondsLeft, onTimerExpire]);
+  }, [isTimed, initialRemainingSeconds, timeLimitMinutes]);
 
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -90,7 +123,7 @@ export const AssessmentPlayerShell: React.FC<AssessmentPlayerShellProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                  {type === 'diagnostic' ? 'Diagnostic' : type === 'adaptive' ? 'Adaptive Practice' : 'Final Exam'}
+                  {ASSESSMENT_TYPE_LABELS[type] || 'Assessment'}
                 </span>
                 <span className="text-sm font-semibold truncate max-w-[200px] sm:max-w-xs md:max-w-md">
                   {title}

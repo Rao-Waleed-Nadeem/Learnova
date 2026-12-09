@@ -15,6 +15,7 @@ from app.models.course_teacher import CourseTeacher
 from app.models.outbox import DomainOutboxEvent
 from app.models.user import User
 from app.schemas.attempt import AssessmentResultResponse, AttemptResponseItem
+from app.services.attempt_service import ensure_utc
 from app.services.audit_service import log_audit_event
 
 
@@ -143,15 +144,15 @@ class GradingService:
             enrollment_id=attempt.enrollment_id,
             attempt_number=attempt.attempt_number,
             status=attempt.status,
-            started_at=attempt.started_at,
-            submitted_at=attempt.submitted_at,
-            completed_at=attempt.completed_at,
+            started_at=ensure_utc(attempt.started_at),
+            submitted_at=ensure_utc(attempt.submitted_at),
+            completed_at=ensure_utc(attempt.completed_at),
             score=attempt.score,
             max_score=attempt.max_score,
             score_percent=attempt.score_percent,
             passed=attempt.passed,
             responses=response_items,
-            created_at=attempt.created_at,
+            created_at=ensure_utc(attempt.created_at),
         )
 
     @staticmethod

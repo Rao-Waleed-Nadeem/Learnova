@@ -1,5 +1,6 @@
 """Application configuration module using pydantic-settings."""
 
+from pathlib import Path
 from typing import List, Optional
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -124,6 +125,26 @@ class Settings(BaseSettings):
         default=True,
         description="Whether to use PostgreSQL advisory locks for leader election across instances",
     )
+
+    # Local Media Storage Settings
+    MEDIA_DIR: str = Field(
+        default="media",
+        description="Directory for uploaded learning resource media files (relative to backend/ unless absolute)",
+    )
+    MAX_UPLOAD_SIZE_MB: int = Field(
+        default=25,
+        gt=0,
+        description="Maximum uploaded file size in megabytes",
+    )
+
+    @property
+    def media_root_path(self) -> Path:
+        """Resolve the authoritative media root directory."""
+        configured = Path(self.MEDIA_DIR)
+        if configured.is_absolute():
+            return configured
+        backend_root = Path(__file__).resolve().parents[2]
+        return backend_root / configured
 
     @property
     def sync_database_url(self) -> str:

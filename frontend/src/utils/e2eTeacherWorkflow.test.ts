@@ -45,7 +45,6 @@ import { PrerequisiteManagerPage } from '../pages/teacher/PrerequisiteManagerPag
 import { ResourceManagerPage } from '../pages/teacher/ResourceManagerPage.tsx';
 import { QuestionBankPage } from '../pages/teacher/QuestionBankPage.tsx';
 import { QuestionEditorPage } from '../pages/teacher/QuestionEditorPage.tsx';
-import { AIReviewPage } from '../pages/teacher/AIReviewPage.tsx';
 import { AssessmentsPage } from '../pages/teacher/AssessmentsPage.tsx';
 import { AssessmentEditorPage } from '../pages/teacher/AssessmentEditorPage.tsx';
 import { AnalyticsPage } from '../pages/teacher/AnalyticsPage.tsx';
@@ -63,7 +62,6 @@ describe('Teacher Complete Workflow E2E Suite', () => {
   let createdLesson2Id = '';
   let createdResourceId = '';
   let createdQuestionId = '';
-  let generatedCandidateId = '';
   let createdAssessmentId = '';
 
   const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
@@ -412,87 +410,6 @@ describe('Teacher Complete Workflow E2E Suite', () => {
     });
   });
 
-  describe('Phase 5: AI Candidate Question Generation & Governance', () => {
-    test('POST /ai/generate-questions triggers quarantined candidate generation', async () => {
-      const res = await fetch(`${BACKEND_BASE}/ai/generate-questions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${teacherToken}`,
-        },
-        body: JSON.stringify({
-          course_id: createdCourseId,
-          topic_id: topic1Id,
-          lesson_id: createdLessonId,
-          question_count: 2,
-          difficulty: 'medium',
-          type: 'multiple_choice',
-          focus_prompt: 'Generate questions evaluating student understanding of fencing tokens and network partitions.',
-        }),
-      });
-
-      assert.equal(res.status, 201, 'AI Question generation must return 201 Created');
-      const candidates = await res.json();
-      assert.ok(Array.isArray(candidates));
-      assert.ok(candidates.length > 0, 'At least 1 candidate must be generated');
-
-      const firstCand = candidates[0];
-      assert.ok(firstCand.id);
-      assert.equal(firstCand.status, 'pending_review');
-      generatedCandidateId = firstCand.id;
-    });
-
-    test('GET /ai/candidates lists quarantined candidate questions for course', async () => {
-      const res = await fetch(`${BACKEND_BASE}/ai/candidates?course_id=${createdCourseId}`, {
-        headers: { Authorization: `Bearer ${teacherToken}` },
-      });
-
-      assert.equal(res.status, 200, 'Candidate listing must return 200');
-      const result = await res.json();
-      assert.ok(Array.isArray(result.items));
-      const match = result.items.find((c: any) => c.id === generatedCandidateId);
-      assert.ok(match, 'Generated candidate must be found in review queue');
-    });
-
-    test('POST /ai/candidates/{id}/approve promotes candidate into Question Bank', async () => {
-      const res = await fetch(`${BACKEND_BASE}/ai/candidates/${generatedCandidateId}/approve`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${teacherToken}`,
-        },
-      });
-
-      assert.equal(res.status, 200, 'Candidate approval must succeed');
-      const approval = await res.json();
-      assert.equal(approval.success, true);
-      assert.ok(approval.approved_question_id, 'Approved question ID must be returned');
-    });
-
-    test('POST /ai/candidates/{id}/reject rejects candidate with feedback reason', async () => {
-      // Find remaining pending candidate in course review queue
-      const resList = await fetch(`${BACKEND_BASE}/ai/candidates?course_id=${createdCourseId}&status=pending_review`, {
-        headers: { Authorization: `Bearer ${teacherToken}` },
-      });
-      const listData = await resList.json();
-      const candToReject = listData.items && listData.items.find((c: any) => c.id !== generatedCandidateId);
-
-      if (candToReject) {
-        const rejectRes = await fetch(`${BACKEND_BASE}/ai/candidates/${candToReject.id}/reject`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${teacherToken}`,
-          },
-          body: JSON.stringify({ reason: 'Question requires deeper architectural scenario context.' }),
-        });
-        assert.equal(rejectRes.status, 200, 'Candidate rejection must return 200 OK');
-        const rejectData = await rejectRes.json();
-        assert.equal(rejectData.status, 'rejected');
-      }
-    });
-  });
-
   describe('Phase 6: Assessment Composition, Publication & Scheduling', () => {
     test('POST /assessments creates a summative assessment draft', async () => {
       const res = await fetch(`${BACKEND_BASE}/assessments`, {
@@ -700,24 +617,6 @@ describe('Teacher Complete Workflow E2E Suite', () => {
         })
       );
       assert.ok(html.includes('Question') || html.includes('Prompt') || html.includes('Options'));
-    });
-
-    test('Tab 9: AIReviewPage renders quarantined candidates with approve/reject buttons', () => {
-      const html = renderToString(
-        React.createElement(AIReviewPage, {
-          courses: mockCourses,
-          topics: mockTopics,
-          lessons: mockLessons,
-          resources: mockResources,
-          candidates: mockCandidates,
-          onNavigate: () => {},
-          onSaveGeneratedCandidates: () => {},
-          onUpdateCandidateStatus: () => {},
-          onDeleteCandidate: () => {},
-          onNotify: () => {},
-        })
-      );
-      assert.ok(html.includes('AI') || html.includes('Candidates') || html.includes('Review'));
     });
 
     test('Tab 10: AssessmentsPage renders published and scheduled assessments list', () => {

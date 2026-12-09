@@ -4,7 +4,7 @@
  */
 
 import { authApi } from './authApi.ts';
-import type { QuestionData } from '../../types/index.ts';
+import type { AssessmentAttempt, QuestionData } from '../../types/index.ts';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -119,6 +119,55 @@ export interface BackendAdaptiveNextQuestionResponse {
   question?: Record<string, any> | null;
 }
 
+export interface BackendStudentAttemptListItem {
+  attempt_id: string;
+  assessment_id: string;
+  assessment_title: string;
+  course_id: string;
+  course_title: string;
+  score_percent?: number | null;
+  status: 'in_progress' | 'submitted' | 'graded' | 'pending_manual_review' | 'expired' | 'abandoned' | string;
+  is_passing?: boolean | null;
+  attempt_number: number;
+  started_at: string;
+  submitted_at?: string | null;
+}
+
+export interface BackendStudentAttemptsListResponse {
+  items: BackendStudentAttemptListItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export function mapBackendStudentAttemptToAssessmentAttempt(
+  item: BackendStudentAttemptListItem,
+  learnerId = '',
+  learnerName = 'Student',
+  topicIdByAssessmentId?: Record<string, string>
+): AssessmentAttempt {
+  const isInProgress = item.status === 'in_progress';
+  return {
+    id: String(item.attempt_id),
+    learnerId,
+    learnerName,
+    assessmentId: String(item.assessment_id),
+    assessmentTitle: String(item.assessment_title || 'Assessment'),
+    courseId: String(item.course_id),
+    topicId: (topicIdByAssessmentId && topicIdByAssessmentId[String(item.assessment_id)]) || '',
+    scorePercent:
+      item.score_percent !== null && item.score_percent !== undefined
+        ? Math.round(Number(item.score_percent))
+        : 0,
+    status: isInProgress ? 'in_progress' : 'completed',
+    completedAt: item.submitted_at || item.started_at,
+    rawStatus: item.status,
+    attemptNumber: item.attempt_number,
+    startedAt: item.started_at,
+    isPassing: item.is_passing ?? null,
+  };
+}
+
 class AssessmentApiClient {
   /**
    * List assessments for a course.
@@ -199,6 +248,29 @@ class AssessmentApiClient {
     return authApi.request<BackendAssessmentResultResponse>(`/attempts/${attemptId}/result`, {
       method: 'GET',
     });
+  }
+
+  /**
+   * Retrieve paginated assessment attempt history for the authenticated student.
+   */
+  public async listMyAttempts(
+    courseId?: string,
+    limit = 100,
+    offset = 0
+  ): Promise<BackendStudentAttemptsListResponse> {
+    const params = new URLSearchParams({
+      limit: String(limit),
+      offset: String(offset),
+    });
+    if (courseId) {
+      params.set('course_id', courseId);
+    }
+    return authApi.request<BackendStudentAttemptsListResponse>(
+      `/students/me/attempts?${params.toString()}`,
+      {
+        method: 'GET',
+      }
+    );
   }
 }
 

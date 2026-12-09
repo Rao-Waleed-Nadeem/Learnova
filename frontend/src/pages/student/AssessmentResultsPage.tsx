@@ -158,7 +158,9 @@ export const AssessmentResultsPage: React.FC<AssessmentResultsPageProps> = ({
                   lessonId: result.nextRecommendedAction.targetId,
                 });
               } else if (result.nextRecommendedAction.type === 'adaptive_practice') {
-                onNavigate('practice_player', { assessmentId: 'asm-adapt-1' });
+                onNavigate('practice_player', {
+                  assessmentId: result.nextRecommendedAction.targetId || '',
+                });
               } else {
                 onNavigate('course_map', { courseId: course?.id || '' });
               }

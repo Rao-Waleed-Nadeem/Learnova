@@ -2,7 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Assessment, QuestionData } from '../../types';
 import { AssessmentPlayerShell } from '../../components/student/AssessmentPlayerShell';
 import { QuestionRenderer } from '../../components/student/QuestionRenderer';
-import { evaluateQuestionAnswer, determineMasteryStatus } from '../../utils/studentLogic';
+import {
+  evaluateQuestionAnswer,
+  determineMasteryStatus,
+  computeRemainingSeconds,
+  findFirstUnansweredIndex,
+} from '../../utils/studentLogic';
 import { authApi } from '../../services/api/authApi';
 import {
   assessmentApi,
@@ -46,6 +51,7 @@ export const FinalExamPlayerPage: React.FC<FinalExamPlayerPageProps> = ({
   const [backendQuestions, setBackendQuestions] = useState<QuestionData[]>([]);
   const [attemptLoading, setAttemptLoading] = useState<boolean>(isBackendMode);
   const [attemptError, setAttemptError] = useState<string | null>(null);
+  const [remainingSeconds, setRemainingSeconds] = useState<number | undefined>(undefined);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, any>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -69,6 +75,7 @@ export const FinalExamPlayerPage: React.FC<FinalExamPlayerPageProps> = ({
       .then((attempt) => {
         if (!isMounted) return;
         setAttemptId(attempt.id);
+        setRemainingSeconds(computeRemainingSeconds(attempt.deadline_at));
         const mapped = (attempt.questions || []).map((sq) =>
           mapBackendAttemptQuestionToQuestionData(sq, assessment.courseId, assessment.topicId || '')
         );
@@ -80,6 +87,7 @@ export const FinalExamPlayerPage: React.FC<FinalExamPlayerPageProps> = ({
           }
         }
         setAnswers(restored);
+        setCurrentIndex(findFirstUnansweredIndex(mapped, restored));
       })
       .catch((err: any) => {
         if (!isMounted) return;
@@ -238,10 +246,11 @@ export const FinalExamPlayerPage: React.FC<FinalExamPlayerPageProps> = ({
     <>
       <AssessmentPlayerShell
         title={assessment.title}
-        type="final"
+        type={assessment.type}
         currentQuestionIndex={currentIndex}
         totalQuestions={totalQuestions}
-        timeLimitMinutes={assessment.timeLimitMinutes || 45}
+        timeLimitMinutes={assessment.timeLimitMinutes}
+        remainingSeconds={remainingSeconds}
         onTimerExpire={handleFinalSubmit}
         onExit={onExit}
         onSubmitAnswer={handleNextOrFinish}

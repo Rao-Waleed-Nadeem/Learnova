@@ -48,7 +48,11 @@ export interface BackendLessonDetailResponse {
     type: 'document' | 'video' | 'markdown' | 'code' | 'link';
     content_or_url: string;
     file_size_bytes?: number | null;
+    is_uploaded_file?: boolean;
+    original_filename?: string | null;
+    download_url?: string | null;
     created_at: string;
+    updated_at?: string | null;
   }>;
   created_at: string;
   updated_at: string;
@@ -109,6 +113,19 @@ class CurriculumApiClient {
         event_type: payload.event_type,
         duration_seconds: payload.duration_seconds || 0,
       }),
+    });
+  }
+
+  /**
+   * Download or preview an uploaded learning resource file with authenticated credentials.
+   */
+  public async downloadResource(
+    resourceId: string,
+    inline = false
+  ): Promise<{ blob: Blob; filename: string; contentType: string }> {
+    const query = inline ? '?inline=true' : '';
+    return authApi.requestBlob(`/resources/${resourceId}/download${query}`, {
+      method: 'GET',
     });
   }
 }

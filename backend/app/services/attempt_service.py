@@ -8,6 +8,7 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.assessment import Assessment
 from app.models.attempt import AssessmentAttempt, AttemptResponse
@@ -22,6 +23,7 @@ from app.schemas.attempt import (
     AttemptResponseSaveRequest,
     AttemptStartRequest,
 )
+from app.schemas.question import QuestionStudentResponse
 from app.services.audit_service import log_audit_event
 from app.services.question_service import QuestionService
 
@@ -67,13 +69,13 @@ class AttemptService:
             enrollment_id=attempt.enrollment_id,
             attempt_number=attempt.attempt_number,
             status=attempt.status,
-            started_at=attempt.started_at,
-            deadline_at=attempt.deadline_at,
+            started_at=ensure_utc(attempt.started_at),
+            deadline_at=ensure_utc(attempt.deadline_at),
             current_difficulty=attempt.current_difficulty,
             max_score=attempt.max_score,
             questions=safe_questions,
             responses=response_items,
-            created_at=attempt.created_at,
+            created_at=ensure_utc(attempt.created_at),
         )
 
     @staticmethod
@@ -386,14 +388,20 @@ class AttemptService:
                 detail="Assessment deadline has expired",
             )
 
-        # 1. Identify used question IDs in this attempt
-        snap_questions = attempt.snapshot_data.get("questions", [])
+        # 1. Identify snapshotted question IDs and already-answered question IDs
+        snap_questions = list(attempt.snapshot_data.get("questions", []))
         used_ids = {UUID(q["id"]) for q in snap_questions}
+        answered_ids = {r.question_id for r in attempt.responses}
+        unanswered_snap = [q for q in snap_questions if UUID(q["id"]) not in answered_ids]
 
-        # 2. Check correctness of last response
+        # 2. Check correctness of most recently updated/created response
         was_last_correct = None
         if attempt.responses:
-            last_resp = sorted(attempt.responses, key=lambda r: r.created_at, reverse=True)[0]
+            last_resp = sorted(
+                attempt.responses,
+                key=lambda r: (r.updated_at or r.created_at, r.created_at),
+                reverse=True,
+            )[0]
             last_snap_q = next((q for q in snap_questions if q["id"] == str(last_resp.question_id)), None)
             if last_snap_q:
                 from app.services.grading_service import GradingService
@@ -419,7 +427,46 @@ class AttemptService:
             elif curr_diff == "medium":
                 next_diff = "easy"
 
-        # 4. Query question bank for unused candidate
+        # 4a. Serve unanswered authored/snapshotted questions first in adaptive difficulty order
+        if unanswered_snap:
+            target_snap = next((q for q in unanswered_snap if q.get("difficulty") == next_diff), None)
+            if not target_snap:
+                target_snap = next((q for q in unanswered_snap if q.get("difficulty") == curr_diff), None)
+            if not target_snap:
+                target_snap = unanswered_snap[0]
+
+            attempt.current_difficulty = next_diff
+            attempt.updated_at = now
+            db.commit()
+
+            resolved_topic_id = target_snap.get("topic_id")
+            if resolved_topic_id:
+                topic_id_val = UUID(str(resolved_topic_id))
+            elif assessment.topic_id:
+                topic_id_val = assessment.topic_id
+            else:
+                q_row = db.get(Question, UUID(target_snap["id"]))
+                topic_id_val = q_row.topic_id if q_row else uuid.UUID(int=0)
+
+            safe_projection = QuestionStudentResponse(
+                id=UUID(target_snap["id"]),
+                course_id=assessment.course_id,
+                topic_id=topic_id_val,
+                type=target_snap["type"],
+                difficulty=target_snap["difficulty"],
+                points=int(target_snap.get("points", 1)),
+                prompt=target_snap["prompt"],
+                version=int(target_snap.get("question_version", 1)),
+                payload=target_snap.get("payload", {}),
+                created_at=ensure_utc(attempt.started_at),
+            )
+            return AttemptAdaptiveNextQuestionResponse(
+                attempt_id=attempt.id,
+                current_difficulty=next_diff,
+                question=safe_projection,
+            )
+
+        # 4b. Fallback: if all snapshotted questions are answered, query question bank for unused candidate
         stmt = select(Question).where(
             Question.course_id == assessment.course_id,
             Question.status == "approved",
@@ -443,9 +490,9 @@ class AttemptService:
         if not target_q:
             target_q = all_candidates[0]
 
-        # 5. Append candidate to attempt's immutable snapshot
+        # 5. Append candidate to attempt's immutable snapshot and persist JSON mutation explicitly
         new_order = len(snap_questions)
-        snap_questions.append({
+        updated_snap_questions = list(snap_questions) + [{
             "id": str(target_q.id),
             "order": new_order,
             "points": target_q.points,
@@ -456,8 +503,12 @@ class AttemptService:
             "payload": target_q.payload or {},
             "answer_key": target_q.answer_key or {},
             "topic_id": str(target_q.topic_id) if target_q.topic_id else None,
-        })
-        attempt.snapshot_data["questions"] = snap_questions
+        }]
+        attempt.snapshot_data = {
+            **attempt.snapshot_data,
+            "questions": updated_snap_questions,
+        }
+        flag_modified(attempt, "snapshot_data")
         attempt.current_difficulty = next_diff
         attempt.max_score += target_q.points
         attempt.updated_at = now

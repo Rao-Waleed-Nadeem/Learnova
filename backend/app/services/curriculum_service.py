@@ -1,13 +1,16 @@
 """Curriculum domain service handling Topic, Lesson, and Resource management."""
 
-from typing import List, Optional
+from pathlib import Path
+from typing import List, Optional, Tuple
 from uuid import UUID
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.course import Course
+from app.models.course_teacher import CourseTeacher
+from app.models.enrollment import Enrollment
 from app.models.lesson import Lesson
 from app.models.resource import LearningResource
 from app.models.topic import Topic
@@ -24,6 +27,7 @@ from app.schemas.curriculum import (
     TopicResponse,
     TopicUpdateRequest,
 )
+from app.services.media_service import MEDIA_URI_PREFIX, MediaService
 
 
 class CurriculumService:
@@ -185,16 +189,7 @@ class CurriculumService:
         )
 
         res_list = [
-            ResourceResponse(
-                id=r.id,
-                lesson_id=r.lesson_id,
-                course_id=course_id,
-                title=r.title,
-                type=r.type,
-                content_or_url=r.content_or_url,
-                file_size_bytes=r.file_size_bytes,
-                created_at=r.created_at,
-            )
+            CurriculumService.build_resource_response(r, course_id)
             for r in resources
         ]
 
@@ -244,17 +239,51 @@ class CurriculumService:
 
     @staticmethod
     def delete_lesson(db: Session, lesson_id: UUID) -> None:
-        """Delete a lesson and cascade remove its resources."""
+        """Delete a lesson and cascade remove its resources and uploaded media files."""
         lesson = db.get(Lesson, lesson_id)
         if not lesson:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
 
+        media_uris = [
+            r.content_or_url
+            for r in db.execute(
+                select(LearningResource).where(LearningResource.lesson_id == lesson_id)
+            )
+            .scalars()
+            .all()
+            if r.content_or_url and r.content_or_url.startswith(MEDIA_URI_PREFIX)
+        ]
+
         db.delete(lesson)
         db.commit()
+
+        for uri in media_uris:
+            MediaService.delete_media_file(uri)
 
     # =========================================================================
     # Resource Operations
     # =========================================================================
+
+    @staticmethod
+    def build_resource_response(r: LearningResource, course_id: Optional[UUID]) -> ResourceResponse:
+        """Build API response for a learning resource with upload/download metadata."""
+        is_uploaded = bool(r.content_or_url and r.content_or_url.startswith(MEDIA_URI_PREFIX))
+        original_filename = MediaService.extract_original_filename(r.content_or_url) if is_uploaded else None
+        download_url = f"/api/v1/resources/{r.id}/download" if is_uploaded else None
+        return ResourceResponse(
+            id=r.id,
+            lesson_id=r.lesson_id,
+            course_id=course_id,
+            title=r.title,
+            type=r.type,
+            content_or_url=r.content_or_url,
+            file_size_bytes=r.file_size_bytes,
+            is_uploaded_file=is_uploaded,
+            original_filename=original_filename,
+            download_url=download_url,
+            created_at=r.created_at,
+            updated_at=r.updated_at,
+        )
 
     @staticmethod
     def create_resource(db: Session, lesson_id: UUID, data: ResourceCreateRequest) -> ResourceResponse:
@@ -277,16 +306,126 @@ class CurriculumService:
         db.commit()
         db.refresh(resource)
 
-        return ResourceResponse(
-            id=resource.id,
-            lesson_id=resource.lesson_id,
-            course_id=course_id,
-            title=resource.title,
-            type=resource.type,
-            content_or_url=resource.content_or_url,
-            file_size_bytes=resource.file_size_bytes,
-            created_at=resource.created_at,
+        return CurriculumService.build_resource_response(resource, course_id)
+
+    @staticmethod
+    def upload_resource_file(
+        db: Session,
+        lesson_id: UUID,
+        file: UploadFile,
+        title: Optional[str] = None,
+    ) -> ResourceResponse:
+        """Save an uploaded file into backend/media/ and persist the LearningResource record."""
+        lesson = db.get(Lesson, lesson_id)
+        if not lesson:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
+
+        topic = db.get(Topic, lesson.topic_id)
+        if not topic:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Topic not found")
+
+        storage_uri, size_bytes, safe_name = MediaService.save_uploaded_file(
+            file=file,
+            course_id=topic.course_id,
+            lesson_id=lesson_id,
         )
+        clean_title = title.strip() if title and title.strip() else Path(safe_name).stem
+        ext = Path(safe_name).suffix.lower()
+        resource_type = "markdown" if ext == ".md" else "document"
+
+        resource = LearningResource(
+            lesson_id=lesson_id,
+            title=clean_title[:255],
+            type=resource_type,
+            content_or_url=storage_uri,
+            file_size_bytes=size_bytes,
+        )
+        try:
+            db.add(resource)
+            db.commit()
+            db.refresh(resource)
+        except Exception:
+            db.rollback()
+            MediaService.delete_media_file(storage_uri)
+            raise
+
+        return CurriculumService.build_resource_response(resource, topic.course_id)
+
+    @staticmethod
+    def get_resource_for_download(
+        db: Session,
+        resource_id: UUID,
+        current_user: User,
+    ) -> Tuple[Path, str, str]:
+        """Authorize caller and resolve the physical file path, filename, and MIME type for download."""
+        resource = db.get(LearningResource, resource_id)
+        if not resource:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resource not found")
+
+        lesson = db.get(Lesson, resource.lesson_id)
+        topic = db.get(Topic, lesson.topic_id) if lesson else None
+        course = db.get(Course, topic.course_id) if topic else None
+        if not lesson or not topic or not course:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course context for resource not found")
+
+        if not resource.content_or_url or not resource.content_or_url.startswith(MEDIA_URI_PREFIX):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Resource is not an uploaded file.",
+            )
+
+        user_role = current_user.role.name if current_user.role else ""
+        if user_role == "administrator":
+            pass
+        elif user_role == "teacher":
+            is_assigned = (
+                course.creator_id == current_user.id
+                or db.execute(
+                    select(CourseTeacher).where(
+                        CourseTeacher.course_id == course.id,
+                        CourseTeacher.teacher_id == current_user.id,
+                    )
+                ).first()
+                is not None
+            )
+            if not is_assigned:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Not authorized to download resources for this course.",
+                )
+        elif user_role == "student":
+            if course.status != "published":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Course is not published.",
+                )
+            enrollment = db.execute(
+                select(Enrollment).where(
+                    Enrollment.course_id == course.id,
+                    Enrollment.student_id == current_user.id,
+                    Enrollment.status.in_(("active", "completed")),
+                )
+            ).scalar_one_or_none()
+            if not enrollment:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Must be enrolled in the course to download lesson resources.",
+                )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Insufficient permissions to access learning resource.",
+            )
+
+        file_path, original_filename = MediaService.resolve_media_path(resource.content_or_url)
+        if not file_path.is_file():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Uploaded resource file could not be found on server.",
+            )
+
+        mime_type = MediaService.guess_mime_type(original_filename)
+        return file_path, original_filename, mime_type
 
     @staticmethod
     def update_resource(db: Session, resource_id: UUID, data: ResourceUpdateRequest) -> ResourceResponse:
@@ -311,23 +450,17 @@ class CurriculumService:
         db.commit()
         db.refresh(resource)
 
-        return ResourceResponse(
-            id=resource.id,
-            lesson_id=resource.lesson_id,
-            course_id=course_id,
-            title=resource.title,
-            type=resource.type,
-            content_or_url=resource.content_or_url,
-            file_size_bytes=resource.file_size_bytes,
-            created_at=resource.created_at,
-        )
+        return CurriculumService.build_resource_response(resource, course_id)
 
     @staticmethod
     def delete_resource(db: Session, resource_id: UUID) -> None:
-        """Delete a resource."""
+        """Delete a resource and any associated uploaded file."""
         resource = db.get(LearningResource, resource_id)
         if not resource:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resource not found")
 
+        media_uri = resource.content_or_url
         db.delete(resource)
         db.commit()
+
+        MediaService.delete_media_file(media_uri)

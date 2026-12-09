@@ -2,7 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Assessment, QuestionData } from '../../types';
 import { AssessmentPlayerShell } from '../../components/student/AssessmentPlayerShell';
 import { QuestionRenderer } from '../../components/student/QuestionRenderer';
-import { evaluateQuestionAnswer, determineMasteryStatus } from '../../utils/studentLogic';
+import {
+  evaluateQuestionAnswer,
+  determineMasteryStatus,
+  computeRemainingSeconds,
+  findFirstUnansweredIndex,
+} from '../../utils/studentLogic';
 import { authApi } from '../../services/api/authApi';
 import {
   assessmentApi,
@@ -44,6 +49,7 @@ export const DiagnosticPlayerPage: React.FC<DiagnosticPlayerPageProps> = ({
   const [backendQuestions, setBackendQuestions] = useState<QuestionData[]>([]);
   const [attemptLoading, setAttemptLoading] = useState<boolean>(isBackendMode);
   const [attemptError, setAttemptError] = useState<string | null>(null);
+  const [remainingSeconds, setRemainingSeconds] = useState<number | undefined>(undefined);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, any>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -66,6 +72,7 @@ export const DiagnosticPlayerPage: React.FC<DiagnosticPlayerPageProps> = ({
       .then((attempt) => {
         if (!isMounted) return;
         setAttemptId(attempt.id);
+        setRemainingSeconds(computeRemainingSeconds(attempt.deadline_at));
         const mapped = (attempt.questions || []).map((sq) =>
           mapBackendAttemptQuestionToQuestionData(sq, assessment.courseId, assessment.topicId || '')
         );
@@ -77,6 +84,7 @@ export const DiagnosticPlayerPage: React.FC<DiagnosticPlayerPageProps> = ({
           }
         }
         setAnswers(restored);
+        setCurrentIndex(findFirstUnansweredIndex(mapped, restored));
       })
       .catch((err: any) => {
         if (!isMounted) return;
@@ -221,6 +229,7 @@ export const DiagnosticPlayerPage: React.FC<DiagnosticPlayerPageProps> = ({
       currentQuestionIndex={currentIndex}
       totalQuestions={totalQuestions}
       timeLimitMinutes={assessment.timeLimitMinutes}
+      remainingSeconds={remainingSeconds}
       onTimerExpire={() => handleSubmitAnswer(true)}
       onExit={onExit}
       onSubmitAnswer={() => handleSubmitAnswer(false)}

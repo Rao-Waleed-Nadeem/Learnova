@@ -217,6 +217,22 @@ class TeacherApiClient {
     });
   }
 
+  public async uploadResourceFile(
+    lessonId: string,
+    file: File,
+    title?: string
+  ): Promise<BackendResourceResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (title && title.trim()) {
+      formData.append('title', title.trim());
+    }
+    return authApi.request<BackendResourceResponse>(`/lessons/${lessonId}/resources/upload`, {
+      method: 'POST',
+      body: formData,
+    });
+  }
+
   public async updateResource(resourceId: string, payload: UpdateResourcePayload): Promise<BackendResourceResponse> {
     return authApi.request<BackendResourceResponse>(`/resources/${resourceId}`, {
       method: 'PATCH',

@@ -29,6 +29,8 @@ import { FormField } from '../../components/ui/FormField';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { RichMarkdownRenderer } from '../../components/common/RichMarkdownRenderer';
 import { Course, Topic, Lesson, LearningResource, Assessment, ResourceType } from '../../types';
+import { teacherApi } from '../../services/api/teacherApi';
+import { mapBackendResourceToResource } from '../../services/api/coursesApi';
 
 interface CurriculumEditorPageProps {
   course: Course;
@@ -43,10 +45,25 @@ interface CurriculumEditorPageProps {
   onDeleteLesson: (id: string) => void;
   onSaveAssessment?: (assessment: Assessment) => void;
   onSaveResource?: (resource: LearningResource) => void;
+  onUploadResourceFiles?: (lessonId: string, files: File[]) => Promise<LearningResource[]>;
   onNotify: (type: 'success' | 'error' | 'info', msg: string) => void;
 }
 
-const ALLOWED_EXTENSIONS = ['.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.md', '.txt', '.pdf'];
+const ALLOWED_EXTENSIONS = [
+  '.doc',
+  '.docx',
+  '.ppt',
+  '.pptx',
+  '.xls',
+  '.xlsx',
+  '.md',
+  '.txt',
+  '.csv',
+  '.pdf',
+  '.png',
+  '.jpg',
+  '.jpeg',
+];
 
 const getFileExtension = (filename: string): string => {
   const dotIndex = filename.lastIndexOf('.');
@@ -72,6 +89,7 @@ export const CurriculumEditorPage: React.FC<CurriculumEditorPageProps> = ({
   onDeleteLesson,
   onSaveAssessment,
   onSaveResource,
+  onUploadResourceFiles,
   onNotify,
 }) => {
   // Sort topics by order
@@ -149,6 +167,7 @@ export const CurriculumEditorPage: React.FC<CurriculumEditorPageProps> = ({
   const [uploadTargetLesson, setUploadTargetLesson] = useState<Lesson | null>(null);
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
 
   // Handlers for Assessment Picker Drawer
   const handleOpenAssessmentDrawer = (t: Topic) => {
@@ -213,7 +232,7 @@ export const CurriculumEditorPage: React.FC<CurriculumEditorPageProps> = ({
 
     if (rejectedNames.length > 0) {
       setUploadError(
-        `Rejected unsupported files: ${rejectedNames.join(', ')}. Only Word (.doc, .docx), PowerPoint (.ppt, .pptx), Excel (.xls, .xlsx), Markdown (.md), Plain Text (.txt), and PDF (.pdf) are allowed.`
+        `Rejected unsupported files: ${rejectedNames.join(', ')}. Allowed formats: PDF, Word, PowerPoint, Excel, Markdown (.md), Text (.txt), CSV, and PNG/JPG images.`
       );
     }
 
@@ -233,34 +252,36 @@ export const CurriculumEditorPage: React.FC<CurriculumEditorPageProps> = ({
     setStagedFiles((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleUploadStagedFiles = () => {
+  const handleUploadStagedFiles = async () => {
     if (!uploadTargetLesson || stagedFiles.length === 0) return;
-    if (!onSaveResource) {
-      onNotify('error', 'Unable to save learning resources.');
-      return;
+
+    setIsUploading(true);
+    setUploadError(null);
+    try {
+      if (onUploadResourceFiles) {
+        await onUploadResourceFiles(uploadTargetLesson.id, stagedFiles);
+      } else {
+        if (!onSaveResource) {
+          throw new Error('Unable to save learning resources.');
+        }
+        for (const file of stagedFiles) {
+          const created = await teacherApi.uploadResourceFile(uploadTargetLesson.id, file);
+          onSaveResource(mapBackendResourceToResource(created, course.id, uploadTargetLesson.id));
+        }
+      }
+      onNotify(
+        'success',
+        `${stagedFiles.length} resource(s) uploaded to server and attached to "${uploadTargetLesson.title}".`
+      );
+      setStagedFiles([]);
+      setIsUploadModalOpen(false);
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to upload resource file(s).';
+      setUploadError(msg);
+      onNotify('error', msg);
+    } finally {
+      setIsUploading(false);
     }
-
-    stagedFiles.forEach((file, index) => {
-      const ext = getFileExtension(file.name);
-      const resType: ResourceType = ext === '.md' ? 'markdown' : 'document';
-      const cleanTitle = file.name.replace(/\.[^/.]+$/, '');
-      const newResource: LearningResource = {
-        id: `res-${Date.now()}-${index}-${Math.random().toString(36).substring(2, 6)}`,
-        courseId: course.id,
-        lessonId: uploadTargetLesson.id,
-        title: cleanTitle,
-        type: resType,
-        contentOrUrl: `local-file://${file.name}`,
-        fileSize: `${formatFileSize(file.size)} (${ext.toUpperCase().replace('.', '')})`,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      onSaveResource(newResource);
-    });
-
-    onNotify('success', `${stagedFiles.length} resource(s) successfully attached to "${uploadTargetLesson.title}".`);
-    setStagedFiles([]);
-    setIsUploadModalOpen(false);
   };
 
   // Sync form when selection changes
@@ -1414,13 +1435,14 @@ export const CurriculumEditorPage: React.FC<CurriculumEditorPageProps> = ({
                   Click or drag files here to upload
                 </span>
                 <span className="text-[11px] text-gray-500 mt-1 max-w-xs">
-                  Allowed formats: Word (.doc, .docx), PowerPoint (.ppt, .pptx), Excel (.xls, .xlsx), Markdown (.md), Plain Text (.txt), and PDF (.pdf).
+                  Allowed formats: PDF, Word (.doc, .docx), PowerPoint (.ppt, .pptx), Excel (.xls, .xlsx), Markdown (.md), Text (.txt), CSV, and PNG/JPG images.
                 </span>
                 <input
                   type="file"
                   multiple
-                  accept=".doc,.docx,.ppt,.pptx,.xls,.xlsx,.md,.txt,.pdf"
+                  accept=".doc,.docx,.ppt,.pptx,.xls,.xlsx,.md,.txt,.csv,.pdf,.png,.jpg,.jpeg"
                   onChange={handleFileSelect}
+                  disabled={isUploading}
                   className="hidden"
                 />
               </label>
@@ -1474,10 +1496,11 @@ export const CurriculumEditorPage: React.FC<CurriculumEditorPageProps> = ({
               )}
             </div>
 
-            <div className="mt-4 pt-3 border-t border-gray-200 dark:border-gray-800 dark:border-gray-800 dark:border-gray-800 flex items-center justify-end gap-2">
+            <div className="mt-4 pt-3 border-t border-gray-200 dark:border-gray-800 flex items-center justify-end gap-2">
               <Button
                 variant="secondary"
                 size="sm"
+                disabled={isUploading}
                 onClick={() => {
                   setIsUploadModalOpen(false);
                   setStagedFiles([]);
@@ -1489,10 +1512,10 @@ export const CurriculumEditorPage: React.FC<CurriculumEditorPageProps> = ({
               <Button
                 variant="primary"
                 size="sm"
-                disabled={stagedFiles.length === 0}
+                disabled={stagedFiles.length === 0 || isUploading}
                 onClick={handleUploadStagedFiles}
               >
-                Attach {stagedFiles.length} file(s)
+                {isUploading ? 'Uploading...' : `Upload ${stagedFiles.length} file(s)`}
               </Button>
             </div>
           </div>

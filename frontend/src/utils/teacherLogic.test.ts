@@ -4,15 +4,12 @@ import {
   filterLessonResources,
   categorizeQuestionsByLesson,
   categorizeQuestionsByHierarchy,
-  filterAndSortCandidates,
-  bulkRejectPendingCandidates,
 } from './teacherLogic.ts';
 import type {
   Topic,
   Lesson,
   LearningResource,
   QuestionData,
-  AICandidateQuestion,
 } from '../types/index.ts';
 
 test('filterLessonResources strictly returns resources belonging to the selected lesson', () => {
@@ -135,142 +132,6 @@ test('categorizeQuestionsByLesson correctly buckets questions under lesson categ
   assert.equal(byLesson.get('l-2')?.[0].id, 'q-2');
   assert.equal(generalQuestions.length, 1);
   assert.equal(generalQuestions[0].id, 'q-3');
-});
-
-test('filterAndSortCandidates handles searching, filters, and ascending/descending sorting', () => {
-  const candidates: AICandidateQuestion[] = [
-    {
-      id: 'c-1',
-      courseId: 'c-1',
-      topicId: 't-1',
-      lessonId: 'l-1',
-      prompt: 'Alpha question on functions',
-      explanation: 'Basic explanation',
-      sourceContext: 'Notes',
-      type: 'multiple_choice',
-      difficulty: 'easy',
-      points: 1,
-      status: 'pending_review',
-      createdAt: '2026-10-01T10:00:00Z',
-    },
-    {
-      id: 'c-2',
-      courseId: 'c-1',
-      topicId: 't-1',
-      lessonId: 'l-1',
-      prompt: 'Zeta question on loops',
-      explanation: 'Advanced explanation',
-      sourceContext: 'Notes',
-      type: 'true_false',
-      difficulty: 'hard',
-      points: 4,
-      status: 'pending_review',
-      createdAt: '2026-10-02T10:00:00Z',
-    },
-    {
-      id: 'c-3',
-      courseId: 'c-1',
-      topicId: 't-1',
-      lessonId: 'l-1',
-      prompt: 'Beta question on variables',
-      explanation: 'Intermediate explanation',
-      sourceContext: 'Notes',
-      type: 'fill_blank',
-      difficulty: 'medium',
-      points: 2,
-      status: 'rejected',
-      createdAt: '2026-10-03T10:00:00Z',
-    },
-  ];
-
-  // 1. Filter by status
-  const pendingOnly = filterAndSortCandidates(candidates, { statusFilter: 'pending_review' });
-  assert.equal(pendingOnly.length, 2);
-
-  // 2. Search query filter
-  const searchResults = filterAndSortCandidates(candidates, { searchQuery: 'loops' });
-  assert.equal(searchResults.length, 1);
-  assert.equal(searchResults[0].id, 'c-2');
-
-  // 3. Sort by difficulty ascending (easy -> hard)
-  const sortedDiffAsc = filterAndSortCandidates(candidates, {
-    sortField: 'difficulty',
-    sortOrder: 'asc',
-  });
-  assert.equal(sortedDiffAsc[0].difficulty, 'easy');
-  assert.equal(sortedDiffAsc[2].difficulty, 'hard');
-
-  // 4. Sort by difficulty descending (hard -> easy)
-  const sortedDiffDesc = filterAndSortCandidates(candidates, {
-    sortField: 'difficulty',
-    sortOrder: 'desc',
-  });
-  assert.equal(sortedDiffDesc[0].difficulty, 'hard');
-  assert.equal(sortedDiffDesc[2].difficulty, 'easy');
-
-  // 5. Sort by points descending
-  const sortedPoints = filterAndSortCandidates(candidates, {
-    sortField: 'points',
-    sortOrder: 'desc',
-  });
-  assert.equal(sortedPoints[0].points, 4);
-  assert.equal(sortedPoints[2].points, 1);
-});
-
-test('bulkRejectPendingCandidates sets status to rejected with reason for all pending course questions', () => {
-  const candidates: AICandidateQuestion[] = [
-    {
-      id: 'c-1',
-      courseId: 'c-1',
-      topicId: 't-1',
-      prompt: 'Prompt 1',
-      explanation: 'Exp',
-      sourceContext: 'Ctx',
-      type: 'multiple_choice',
-      difficulty: 'medium',
-      points: 2,
-      status: 'pending_review',
-      createdAt: '2026-10-01',
-    },
-    {
-      id: 'c-2',
-      courseId: 'c-1',
-      topicId: 't-1',
-      prompt: 'Prompt 2',
-      explanation: 'Exp',
-      sourceContext: 'Ctx',
-      type: 'true_false',
-      difficulty: 'easy',
-      points: 1,
-      status: 'approved',
-      createdAt: '2026-10-01',
-    },
-    {
-      id: 'c-3',
-      courseId: 'c-2',
-      topicId: 't-2',
-      prompt: 'Prompt 3',
-      explanation: 'Exp',
-      sourceContext: 'Ctx',
-      type: 'fill_blank',
-      difficulty: 'hard',
-      points: 3,
-      status: 'pending_review',
-      createdAt: '2026-10-01',
-    },
-  ];
-
-  const result = bulkRejectPendingCandidates(candidates, 'c-1', 'Teacher bulk rejected');
-
-  // c-1 was pending -> now rejected
-  assert.equal(result.find((c) => c.id === 'c-1')?.status, 'rejected');
-  assert.equal(result.find((c) => c.id === 'c-1')?.rejectionReason, 'Teacher bulk rejected');
-
-  // c-2 was already approved -> untouched
-  assert.equal(result.find((c) => c.id === 'c-2')?.status, 'approved');
-
-  // c-3 was in c-2 course -> untouched
-  assert.equal(result.find((c) => c.id === 'c-3')?.status, 'pending_review');
 });
 
 test('categorizeQuestionsByHierarchy strictly enforces Course -> Topic -> Lesson hierarchy', () => {

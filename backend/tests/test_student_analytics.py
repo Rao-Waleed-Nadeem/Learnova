@@ -355,3 +355,40 @@ def test_teacher_forbidden_from_student_dashboard(student_auth_fixture: Dict):
 
     res = client.get("/api/v1/students/me/dashboard", headers=headers)
     assert res.status_code == 403
+
+
+def test_student_analytics_handles_fractional_decimal_scores(student_auth_fixture: Dict):
+    """Fractional Decimal score_percent values (e.g. 33.33% on a 3-question test) must round cleanly without 500 errors."""
+    client = student_auth_fixture["client"]
+    db = student_auth_fixture["db"]
+    student = student_auth_fixture["student"]
+    asmt = student_auth_fixture["assessment"]
+    enrollment = student_auth_fixture["enrollment"]
+    headers = {"Authorization": f"Bearer {student_auth_fixture['token_student']}"}
+
+    frac_attempt = AssessmentAttempt(
+        assessment_id=asmt.id,
+        student_id=student.id,
+        enrollment_id=enrollment.id,
+        attempt_number=2,
+        status="graded",
+        score_percent=Decimal("33.33"),
+        score=Decimal("1.00"),
+        max_score=3,
+    )
+    db.add(frac_attempt)
+    db.commit()
+
+    res_attempts = client.get("/api/v1/students/me/attempts", headers=headers)
+    assert res_attempts.status_code == 200
+    frac_item = next(
+        it for it in res_attempts.json()["items"] if it["attempt_id"] == str(frac_attempt.id)
+    )
+    assert frac_item["score_percent"] == 33
+
+    res_dash = client.get("/api/v1/students/me/dashboard", headers=headers)
+    assert res_dash.status_code == 200
+
+    res_analytics = client.get("/api/v1/students/me/analytics", headers=headers)
+    assert res_analytics.status_code == 200
+    assert any(tr["score_percent"] == 33 for tr in res_analytics.json()["attempt_trends"])

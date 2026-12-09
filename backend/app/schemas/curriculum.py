@@ -61,7 +61,11 @@ class ResourceResponse(BaseModel):
     type: str
     content_or_url: str
     file_size_bytes: Optional[int] = None
+    is_uploaded_file: bool = False
+    original_filename: Optional[str] = None
+    download_url: Optional[str] = None
     created_at: datetime
+    updated_at: Optional[datetime] = None
 
 
 # ============================================================================

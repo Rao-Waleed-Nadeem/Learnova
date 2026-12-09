@@ -15,6 +15,7 @@ import {
   UploadCloud,
   AlertCircle,
   Check,
+  Download,
 } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
@@ -22,6 +23,9 @@ import { FormField } from '../../components/ui/FormField';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Course, Topic, Lesson, LearningResource, ResourceType } from '../../types';
+import { curriculumApi } from '../../services/api/curriculumApi';
+import { teacherApi } from '../../services/api/teacherApi';
+import { mapBackendResourceToResource } from '../../services/api/coursesApi';
 
 interface ResourceManagerPageProps {
   course: Course;
@@ -31,11 +35,40 @@ interface ResourceManagerPageProps {
   allLessons: Lesson[];
   onNavigate: (page: string, params?: Record<string, string>) => void;
   onSaveResource: (res: LearningResource) => void;
+  onUploadResourceFiles?: (lessonId: string, files: File[]) => Promise<LearningResource[]>;
   onDeleteResource: (id: string) => void;
   onNotify: (type: 'success' | 'error' | 'info', msg: string) => void;
 }
 
-const ALLOWED_EXTENSIONS = ['.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.md', '.txt', '.pdf'];
+const ALLOWED_EXTENSIONS = [
+  '.doc',
+  '.docx',
+  '.ppt',
+  '.pptx',
+  '.xls',
+  '.xlsx',
+  '.md',
+  '.txt',
+  '.csv',
+  '.pdf',
+  '.png',
+  '.jpg',
+  '.jpeg',
+];
+
+const isUploadedMediaResource = (res: LearningResource): boolean =>
+  Boolean(res.isUploadedFile || res.downloadUrl || res.contentOrUrl.startsWith('media://'));
+
+const triggerBlobDownload = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename || 'resource';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
 
 const getFileExtension = (filename: string): string => {
   const dotIndex = filename.lastIndexOf('.');
@@ -56,6 +89,7 @@ export const ResourceManagerPage: React.FC<ResourceManagerPageProps> = ({
   allLessons,
   onNavigate,
   onSaveResource,
+  onUploadResourceFiles,
   onDeleteResource,
   onNotify,
 }) => {
@@ -75,6 +109,7 @@ export const ResourceManagerPage: React.FC<ResourceManagerPageProps> = ({
   // Multi-file upload states
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
 
   const lessonResources = lesson
     ? resources.filter((r) => r.lessonId === lesson.id)
@@ -125,7 +160,7 @@ export const ResourceManagerPage: React.FC<ResourceManagerPageProps> = ({
 
     if (rejectedNames.length > 0) {
       setUploadError(
-        `Rejected unsupported files: ${rejectedNames.join(', ')}. Only Word (.doc, .docx), PowerPoint (.ppt, .pptx), Excel (.xls, .xlsx), Markdown (.md), Plain Text (.txt), and PDF (.pdf) are allowed.`
+        `Rejected unsupported files: ${rejectedNames.join(', ')}. Allowed formats: PDF, Word, PowerPoint, Excel, Markdown (.md), Text (.txt), CSV, and PNG/JPG images.`
       );
     }
 
@@ -144,7 +179,7 @@ export const ResourceManagerPage: React.FC<ResourceManagerPageProps> = ({
     setStagedFiles((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleUploadStagedFiles = () => {
+  const handleUploadStagedFiles = async () => {
     if (!formLessonId) {
       setUploadError('Please select a target lesson to attach resources.');
       return;
@@ -154,28 +189,43 @@ export const ResourceManagerPage: React.FC<ResourceManagerPageProps> = ({
       return;
     }
 
-    stagedFiles.forEach((file, index) => {
-      const ext = getFileExtension(file.name);
-      const resType: ResourceType = ext === '.md' ? 'markdown' : 'document';
-      const cleanTitle = file.name.replace(/\.[^/.]+$/, '');
-      const newResource: LearningResource = {
-        id: `res-${Date.now()}-${index}-${Math.random().toString(36).substring(2, 6)}`,
-        courseId: course.id,
-        lessonId: formLessonId,
-        title: cleanTitle,
-        type: resType,
-        contentOrUrl: `local-file://${file.name}`,
-        fileSize: `${formatFileSize(file.size)} (${ext.toUpperCase().replace('.', '')})`,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      onSaveResource(newResource);
-    });
+    setIsUploading(true);
+    setUploadError(null);
+    try {
+      if (onUploadResourceFiles) {
+        await onUploadResourceFiles(formLessonId, stagedFiles);
+      } else {
+        for (const file of stagedFiles) {
+          const created = await teacherApi.uploadResourceFile(formLessonId, file);
+          onSaveResource(mapBackendResourceToResource(created, course.id, formLessonId));
+        }
+      }
+      const targetLessonTitle = allLessons.find((l) => l.id === formLessonId)?.title || 'Selected Lesson';
+      onNotify('success', `${stagedFiles.length} file(s) uploaded to server and attached to "${targetLessonTitle}".`);
+      setStagedFiles([]);
+      setModalOpen(false);
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to upload file(s) to server.';
+      setUploadError(msg);
+      onNotify('error', msg);
+    } finally {
+      setIsUploading(false);
+    }
+  };
 
-    const targetLessonTitle = allLessons.find((l) => l.id === formLessonId)?.title || 'Selected Lesson';
-    onNotify('success', `${stagedFiles.length} file(s) attached to "${targetLessonTitle}".`);
-    setStagedFiles([]);
-    setModalOpen(false);
+  const handleDownloadUploadedResource = async (res: LearningResource, inline = false) => {
+    try {
+      const { blob, filename } = await curriculumApi.downloadResource(res.id, inline);
+      if (inline) {
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank', 'noopener,noreferrer');
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      } else {
+        triggerBlobDownload(blob, res.originalFilename || filename || res.title);
+      }
+    } catch (err: any) {
+      onNotify('error', err?.message || 'Unable to download resource file.');
+    }
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
@@ -325,8 +375,10 @@ export const ResourceManagerPage: React.FC<ResourceManagerPageProps> = ({
                     {res.title}
                   </h3>
 
-                  <p className="text-xs text-[#5B6472] dark:text-gray-400 dark:text-gray-400 dark:text-gray-400 line-clamp-2 mt-1 font-mono bg-gray-50 dark:bg-[#1C212B] dark:bg-[#1C212B] dark:bg-[#1C212B] p-2 rounded border border-gray-100">
-                    {res.contentOrUrl}
+                  <p className="text-xs text-[#5B6472] dark:text-gray-400 line-clamp-2 mt-1 font-mono bg-gray-50 dark:bg-[#1C212B] p-2 rounded border border-gray-100 dark:border-gray-800">
+                    {isUploadedMediaResource(res)
+                      ? `Stored file: ${res.originalFilename || res.title}`
+                      : res.contentOrUrl}
                   </p>
 
                   <div className="mt-3 text-[11px] text-[#737D8C] dark:text-gray-400 dark:text-gray-400 dark:text-gray-400">
@@ -446,13 +498,14 @@ export const ResourceManagerPage: React.FC<ResourceManagerPageProps> = ({
                     Click or drag files here to select
                   </span>
                   <span className="text-[11px] text-gray-500 mt-1 max-w-xs">
-                    Allowed formats: Word (.doc, .docx), PowerPoint (.ppt, .pptx), Excel (.xls, .xlsx), Markdown (.md), Plain Text (.txt), and PDF (.pdf).
+                    Allowed formats: PDF, Word (.doc, .docx), PowerPoint (.ppt, .pptx), Excel (.xls, .xlsx), Markdown (.md), Text (.txt), CSV, and PNG/JPG images.
                   </span>
                   <input
                     type="file"
                     multiple
-                    accept=".doc,.docx,.ppt,.pptx,.xls,.xlsx,.md,.txt,.pdf"
+                    accept=".doc,.docx,.ppt,.pptx,.xls,.xlsx,.md,.txt,.csv,.pdf,.png,.jpg,.jpeg"
                     onChange={handleFileSelect}
+                    disabled={isUploading}
                     className="hidden"
                   />
                 </label>
@@ -505,17 +558,17 @@ export const ResourceManagerPage: React.FC<ResourceManagerPageProps> = ({
                   </div>
                 )}
 
-                <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#D9DEE7] dark:border-[#2D3545] dark:border-[#2D3545] dark:border-[#2D3545]">
-                  <Button variant="secondary" type="button" onClick={() => setModalOpen(false)}>
+                <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#D9DEE7] dark:border-[#2D3545]">
+                  <Button variant="secondary" type="button" disabled={isUploading} onClick={() => setModalOpen(false)}>
                     Cancel
                   </Button>
                   <Button
                     variant="primary"
                     type="button"
-                    disabled={stagedFiles.length === 0}
+                    disabled={stagedFiles.length === 0 || isUploading}
                     onClick={handleUploadStagedFiles}
                   >
-                    Attach {stagedFiles.length} file(s)
+                    {isUploading ? 'Uploading...' : `Upload ${stagedFiles.length} file(s)`}
                   </Button>
                 </div>
               </div>
@@ -645,12 +698,42 @@ export const ResourceManagerPage: React.FC<ResourceManagerPageProps> = ({
             </div>
 
             <div className="py-4 overflow-y-auto flex-1 text-xs">
-              {previewResource.type === 'code' ? (
+              {isUploadedMediaResource(previewResource) ? (
+                <div className="space-y-3">
+                  <div className="p-4 rounded-xl bg-[#EFF8FF] dark:bg-indigo-950/30 border border-[#175CD3]/20 dark:border-indigo-800 text-xs">
+                    <p className="font-semibold text-[#175CD3] dark:text-indigo-300">Uploaded Media Resource</p>
+                    <p className="mt-1 font-mono text-gray-700 dark:text-gray-200 break-all">
+                      {previewResource.originalFilename || previewResource.title}
+                    </p>
+                    {previewResource.fileSize && (
+                      <p className="mt-1 text-gray-500 dark:text-gray-400">Size: {previewResource.fileSize}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadUploadedResource(previewResource, false)}
+                      className="inline-flex items-center gap-2 bg-[#3156D3] text-white px-4 py-2 rounded-lg font-medium text-xs hover:bg-[#2646B8] cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download File</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadUploadedResource(previewResource, true)}
+                      className="inline-flex items-center gap-2 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 px-4 py-2 rounded-lg font-medium text-xs hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Open Preview</span>
+                    </button>
+                  </div>
+                </div>
+              ) : previewResource.type === 'code' ? (
                 <pre className="bg-[#1F2937] text-gray-100 p-4 rounded-xl font-mono overflow-x-auto text-xs leading-relaxed">
                   {previewResource.contentOrUrl}
                 </pre>
               ) : previewResource.type === 'markdown' ? (
-                <div className="bg-gray-50 dark:bg-[#1C212B] dark:bg-[#1C212B] dark:bg-[#1C212B] p-4 rounded-xl border border-gray-200 dark:border-gray-800 dark:border-gray-800 dark:border-gray-800 whitespace-pre-wrap leading-relaxed font-sans text-xs text-[#1F2937] dark:text-white dark:text-white dark:text-white">
+                <div className="bg-gray-50 dark:bg-[#1C212B] p-4 rounded-xl border border-gray-200 dark:border-gray-800 whitespace-pre-wrap leading-relaxed font-sans text-xs text-[#1F2937] dark:text-white">
                   {previewResource.contentOrUrl}
                 </div>
               ) : (

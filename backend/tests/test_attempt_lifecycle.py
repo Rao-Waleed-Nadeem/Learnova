@@ -333,3 +333,24 @@ def test_cross_student_attempt_isolation(client_with_db: TestClient, seed_lifecy
     # Student 2 attempts to submit Student 1's attempt (403 Forbidden)
     res_sub = client_with_db.post(f"/api/v1/attempts/{att_id}/submit", headers=hdr2)
     assert res_sub.status_code == 403
+
+
+def test_attempt_deadline_serialized_with_utc_timezone(client_with_db: TestClient, seed_lifecycle_context):
+    """Attempt started_at and deadline_at must always include explicit UTC timezone offset for accurate client countdowns."""
+    ctx = seed_lifecycle_context
+    student1 = ctx["student1"]
+    asm_pub = ctx["asm_pub"]  # 30-minute time limit
+    hdr1 = auth_header(student1)
+
+    res_start = client_with_db.post(f"/api/v1/assessments/{asm_pub.id}/attempts", headers=hdr1)
+    assert res_start.status_code == 201
+    data = res_start.json()
+
+    started_str = data["started_at"]
+    deadline_str = data["deadline_at"]
+    assert started_str.endswith("Z") or started_str.endswith("+00:00")
+    assert deadline_str.endswith("Z") or deadline_str.endswith("+00:00")
+
+    started_dt = datetime.fromisoformat(started_str.replace("Z", "+00:00"))
+    deadline_dt = datetime.fromisoformat(deadline_str.replace("Z", "+00:00"))
+    assert deadline_dt - started_dt == timedelta(minutes=30)

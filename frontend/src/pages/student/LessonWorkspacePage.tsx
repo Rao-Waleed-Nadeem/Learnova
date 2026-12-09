@@ -18,10 +18,26 @@ import {
   Check,
   BookOpen,
   Download,
+  Eye,
+  AlertCircle,
 } from 'lucide-react';
 import { StudentNavigationPage } from '../../components/student/StudentLayout';
 import { RichMarkdownRenderer } from '../../components/common/RichMarkdownRenderer';
 import { curriculumApi } from '../../services/api/curriculumApi';
+import { mapBackendResourceToResource } from '../../services/api/coursesApi';
+
+const INLINE_PREVIEW_EXTENSIONS = new Set(['.pdf', '.txt', '.md', '.csv', '.png', '.jpg', '.jpeg']);
+
+function isUploadedResource(res: LearningResource): boolean {
+  return Boolean(res.isUploadedFile || res.downloadUrl || res.contentOrUrl.startsWith('media://'));
+}
+
+function isInlinePreviewable(res: LearningResource): boolean {
+  const name = (res.originalFilename || res.contentOrUrl || res.title || '').toLowerCase();
+  const dotIdx = name.lastIndexOf('.');
+  if (dotIdx === -1) return false;
+  return INLINE_PREVIEW_EXTENSIONS.has(name.slice(dotIdx));
+}
 
 interface LessonWorkspacePageProps {
   courseId: string;
@@ -51,6 +67,8 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
   onNavigate,
 }) => {
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [resourceError, setResourceError] = useState<string | null>(null);
 
   const course = courses.find((c) => c.id === courseId) || courses[0];
   const topic = topics.find((t) => t.id === topicId) || topics[0];
@@ -85,16 +103,7 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
 
         if (Array.isArray(data.resources) && data.resources.length > 0) {
           setLiveResources(
-            data.resources.map((r) => ({
-              id: r.id,
-              lessonId: r.lesson_id,
-              courseId: r.course_id || courseId,
-              title: r.title,
-              type: r.type,
-              contentOrUrl: r.content_or_url,
-              fileSize: r.file_size_bytes ? `${Math.round(r.file_size_bytes / 1024)} KB` : undefined,
-              createdAt: r.created_at,
-            }))
+            data.resources.map((r) => mapBackendResourceToResource(r, courseId, data.id))
           );
         }
       })
@@ -130,6 +139,43 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
   const handleResourceClick = (id: string, type: string) => {
     const event_type = type === 'video' ? 'watch' : 'read';
     curriculumApi.recordResourceActivity(id, { event_type, duration_seconds: 30 }).catch(() => {});
+  };
+
+  const handleDownloadResource = async (res: LearningResource) => {
+    setResourceError(null);
+    setDownloadingId(res.id);
+    try {
+      const { blob, filename } = await curriculumApi.downloadResource(res.id, false);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = res.originalFilename || filename || res.title;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      curriculumApi.recordResourceActivity(res.id, { event_type: 'read', duration_seconds: 30 }).catch(() => {});
+    } catch (err: any) {
+      setResourceError(err?.message || `Failed to download "${res.title}".`);
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const handlePreviewResource = async (res: LearningResource) => {
+    setResourceError(null);
+    setDownloadingId(res.id);
+    try {
+      const { blob } = await curriculumApi.downloadResource(res.id, true);
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      curriculumApi.recordResourceActivity(res.id, { event_type: 'read', duration_seconds: 30 }).catch(() => {});
+    } catch (err: any) {
+      setResourceError(err?.message || `Failed to open preview for "${res.title}".`);
+    } finally {
+      setDownloadingId(null);
+    }
   };
 
   const handleComplete = () => {
@@ -225,9 +271,21 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
             <span className="text-xs text-gray-500 dark:text-gray-400">Official syllabus material</span>
           </div>
 
+          {resourceError && (
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{resourceError}</span>
+            </div>
+          )}
+
           {lessonResources.length > 0 ? (
             <div className="space-y-3">
-              {lessonResources.map((res) => (
+              {lessonResources.map((res) => {
+                const uploaded = isUploadedResource(res);
+                const canInlinePreview = uploaded && isInlinePreviewable(res);
+                const isBusy = downloadingId === res.id;
+
+                return (
                 <div
                   key={res.id}
                   className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#1C212B] flex flex-col md:flex-row md:items-center justify-between gap-3"
@@ -249,18 +307,20 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
                         {res.title}
                       </h4>
                       <p className="text-xs text-gray-500 dark:text-gray-400">
-                        Type: <span className="font-semibold uppercase">{res.type}</span> {res.fileSize ? `• ${res.fileSize}` : ''}
+                        Type: <span className="font-semibold uppercase">{res.type}</span>
+                        {res.originalFilename ? ` • ${res.originalFilename}` : ''}
+                        {res.fileSize ? ` • ${res.fileSize}` : ''}
                       </p>
 
                       {/* If code snippet, preview code */}
-                      {res.type === 'code' && (
+                      {!uploaded && res.type === 'code' && (
                         <pre className="mt-2 p-3 rounded-lg bg-gray-900 text-gray-100 font-mono text-xs overflow-x-auto">
                           {res.contentOrUrl}
                         </pre>
                       )}
 
-                      {/* If markdown notes, render markdown snippet */}
-                      {res.type === 'markdown' && (
+                      {/* If manual markdown notes, render markdown snippet */}
+                      {!uploaded && res.type === 'markdown' && (
                         <div className="mt-2 p-3 rounded-lg bg-white dark:bg-[#181C24] border border-gray-200 dark:border-gray-800 text-xs font-mono text-gray-700 dark:text-gray-300">
                           {res.contentOrUrl}
                         </div>
@@ -269,7 +329,30 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
                   </div>
 
                   <div className="flex items-center gap-2 self-end md:self-center shrink-0">
-                    {res.type === 'code' ? (
+                    {uploaded ? (
+                      <>
+                        {canInlinePreview && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handlePreviewResource(res)}
+                            className="px-3 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-[#181C24] hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Read</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleDownloadResource(res)}
+                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>{isBusy ? 'Preparing...' : 'Download'}</span>
+                        </button>
+                      </>
+                    ) : res.type === 'code' ? (
                       <button
                         type="button"
                         onClick={() => handleCopyCode(res.id, res.contentOrUrl)}
@@ -301,7 +384,8 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <p className="text-xs text-gray-500 italic">No supplemental media uploaded for this unit.</p>
