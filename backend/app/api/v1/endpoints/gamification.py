@@ -51,7 +51,7 @@ def get_gamification_profile(
         current_level_floor_xp=lvl_info["current_level_floor_xp"],
         next_level_xp=lvl_info["next_level_xp"],
         progress_percent=lvl_info["progress_percent"],
-        streak_days=profile.streak_days,
+        streak_days=GamificationService.get_effective_streak_days(profile),
         last_active_date=profile.last_active_date,
         is_opted_in_leaderboard=profile.is_opted_in_leaderboard,
     )
@@ -81,7 +81,7 @@ def update_gamification_profile(
         current_level_floor_xp=lvl_info["current_level_floor_xp"],
         next_level_xp=lvl_info["next_level_xp"],
         progress_percent=lvl_info["progress_percent"],
-        streak_days=profile.streak_days,
+        streak_days=GamificationService.get_effective_streak_days(profile),
         last_active_date=profile.last_active_date,
         is_opted_in_leaderboard=profile.is_opted_in_leaderboard,
     )
@@ -112,33 +112,40 @@ def record_gamification_event(
         related_id=payload.related_id,
     )
 
-    # Track unlocked badges before and after evaluation
-    existing_badge_rows = (
-        db.query(UserBadge.badge_id)
-        .filter(UserBadge.student_id == current_user.id)
-        .all()
-    )
-    existing_badge_ids = {row[0] for row in existing_badge_rows}
+    newly_unlocked: list[str] = []
+    if is_newly_awarded:
+        # Track unlocked badges before and after evaluation
+        existing_badge_rows = (
+            db.query(UserBadge.badge_id)
+            .filter(UserBadge.student_id == current_user.id)
+            .all()
+        )
+        existing_badge_ids = {row[0] for row in existing_badge_rows}
 
-    GamificationService.update_streak(db, profile)
-    GamificationService.evaluate_badges(db, current_user.id)
+        GamificationService.update_streak(db, profile)
+        GamificationService.sync_streak_challenges(
+            db,
+            current_user.id,
+            GamificationService.get_effective_streak_days(profile),
+        )
+        GamificationService.evaluate_badges(db, current_user.id)
 
-    # Evaluate challenge progression based on event type
-    if payload.event_type in ("lesson_completed", "lesson.completed"):
-        GamificationService.evaluate_challenges(db, current_user.id, "lesson_count", 1)
-    elif payload.event_type in ("practice_completed", "adaptive_completed"):
-        GamificationService.evaluate_challenges(db, current_user.id, "practice_count", 1)
+        # Evaluate challenge progression based on event type
+        if payload.event_type in ("lesson_completed", "lesson.completed"):
+            GamificationService.evaluate_challenges(db, current_user.id, "lesson_count", 1)
+        elif payload.event_type in ("practice_completed", "adaptive_completed"):
+            GamificationService.evaluate_challenges(db, current_user.id, "practice_count", 1)
 
-    db.commit()
-    db.refresh(profile)
+        db.commit()
+        db.refresh(profile)
 
-    new_badge_rows = (
-        db.query(UserBadge.badge_id)
-        .filter(UserBadge.student_id == current_user.id)
-        .all()
-    )
-    new_badge_ids = {row[0] for row in new_badge_rows}
-    newly_unlocked = list(new_badge_ids - existing_badge_ids)
+        new_badge_rows = (
+            db.query(UserBadge.badge_id)
+            .filter(UserBadge.student_id == current_user.id)
+            .all()
+        )
+        new_badge_ids = {row[0] for row in new_badge_rows}
+        newly_unlocked = list(new_badge_ids - existing_badge_ids)
 
     lvl_info = GamificationService.calculate_level(profile.xp)
     profile_response = GamificationProfileResponse(
@@ -148,7 +155,7 @@ def record_gamification_event(
         current_level_floor_xp=lvl_info["current_level_floor_xp"],
         next_level_xp=lvl_info["next_level_xp"],
         progress_percent=lvl_info["progress_percent"],
-        streak_days=profile.streak_days,
+        streak_days=GamificationService.get_effective_streak_days(profile),
         last_active_date=profile.last_active_date,
         is_opted_in_leaderboard=profile.is_opted_in_leaderboard,
     )

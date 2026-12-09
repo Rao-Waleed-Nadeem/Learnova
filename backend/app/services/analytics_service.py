@@ -284,6 +284,8 @@ class AnalyticsService:
             .first()
         )
         if profile:
+            from app.services.gamification_service import GamificationService
+
             badges_count = (
                 db.query(func.count(UserBadge.id))
                 .filter(UserBadge.student_id == student.id)
@@ -293,7 +295,7 @@ class AnalyticsService:
             gamification_summary = StudentGamificationSummary(
                 xp=profile.xp,
                 level=profile.level,
-                streak_days=profile.streak_days,
+                streak_days=GamificationService.get_effective_streak_days(profile),
                 badges_count=badges_count,
                 is_opted_in_leaderboard=profile.is_opted_in_leaderboard,
             )

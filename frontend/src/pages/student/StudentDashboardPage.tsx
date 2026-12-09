@@ -326,7 +326,7 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
                   <span className="text-xs font-semibold">Active Streak</span>
                 </div>
                 <div className="text-xl font-black text-amber-900 dark:text-amber-200">
-                  {gamificationProfile.streakDays} Days
+                  {gamificationProfile.streakDays} {gamificationProfile.streakDays === 1 ? 'Day' : 'Days'}
                 </div>
               </div>
 

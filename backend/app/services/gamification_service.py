@@ -88,6 +88,52 @@ class GamificationService:
         return profile
 
     @staticmethod
+    def get_effective_streak_days(
+        profile: GamificationProfile,
+        reference_date: Optional[date] = None,
+    ) -> int:
+        """Compute active streak days at reference_date without stale carryover.
+
+        Preserves stored streak_days when last_active_date is None (legacy/test fixtures),
+        and returns 0 if 2 or more UTC calendar days have elapsed since last_active_date.
+        """
+        stored = max(0, int(profile.streak_days or 0))
+        if profile.last_active_date is None:
+            return stored
+        ref_date = reference_date or datetime.now(timezone.utc).date()
+        if (ref_date - profile.last_active_date).days >= 2:
+            return 0
+        return stored
+
+    @staticmethod
+    def _resolve_event_activity_date(event: DomainOutboxEvent) -> date:
+        """Extract UTC calendar date from outbox payload timestamps or event creation time."""
+        payload = event.payload or {}
+        raw_ts: Any = (
+            payload.get("completed_at")
+            or payload.get("occurred_at")
+            or event.created_at
+        )
+        if isinstance(raw_ts, str):
+            try:
+                parsed = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                else:
+                    parsed = parsed.astimezone(timezone.utc)
+                return parsed.date()
+            except ValueError:
+                pass
+        elif isinstance(raw_ts, datetime):
+            normalized = (
+                raw_ts.replace(tzinfo=timezone.utc)
+                if raw_ts.tzinfo is None
+                else raw_ts.astimezone(timezone.utc)
+            )
+            return normalized.date()
+        return datetime.now(timezone.utc).date()
+
+    @staticmethod
     def update_streak(
         db: Session,
         profile: GamificationProfile,
@@ -95,18 +141,26 @@ class GamificationService:
     ) -> bool:
         """Evaluates consecutive calendar days for learning streaks.
 
+        Out-of-order past date -> ignored cleanly without resetting streak.
+        Same day -> unchanged (recovers corrupted 0 streak to 1).
         Consecutive day -> streak_days += 1, awards daily_streak XP (+30 XP).
-        Same day -> streak unchanged.
-        Inactivity gap >= 2 days -> streak reset to 1.
+        Inactivity gap >= 2 days or first activity -> streak set to 1.
         """
         act_date = activity_date or datetime.now(timezone.utc).date()
         last_date = profile.last_active_date
 
-        if last_date == act_date:
+        if last_date is not None and act_date < last_date:
             return False
 
+        if last_date == act_date:
+            if (profile.streak_days or 0) > 0:
+                return False
+            profile.streak_days = 1
+            db.flush()
+            return True
+
         if last_date == act_date - timedelta(days=1):
-            profile.streak_days += 1
+            profile.streak_days = max(1, int(profile.streak_days or 0)) + 1
             profile.last_active_date = act_date
             db.flush()
 
@@ -153,10 +207,6 @@ class GamificationService:
             return existing, False
 
         profile = GamificationService.get_or_create_profile(db, student_id)
-        profile.xp += xp_amount
-
-        lvl_info = GamificationService.calculate_level(profile.xp)
-        profile.level = lvl_info["level"]
 
         ledger_entry = XPLedger(
             student_id=student_id,
@@ -180,6 +230,11 @@ class GamificationService:
             if existing:
                 return existing, False
             raise
+
+        profile.xp += xp_amount
+        lvl_info = GamificationService.calculate_level(profile.xp)
+        profile.level = lvl_info["level"]
+        db.flush()
 
         return ledger_entry, True
 
@@ -247,8 +302,8 @@ class GamificationService:
                 should_unlock = mastery_count >= 1
 
             elif badge.id == "badge-streak":
-                # >= 3 day learning streak
-                should_unlock = profile.streak_days >= 3
+                # >= 3 day active learning streak
+                should_unlock = GamificationService.get_effective_streak_days(profile) >= 3
 
             elif badge.id == "badge-adaptive-ace":
                 # Scored >= 80% on an adaptive practice attempt
@@ -384,6 +439,64 @@ class GamificationService:
                     user_ch.completed_at = datetime.now(timezone.utc)
 
                     # Award challenge completion XP
+                    ch_key = f"xp:{student_id}:challenge:{ch.id}"
+                    GamificationService.award_xp_idempotent(
+                        db,
+                        student_id=student_id,
+                        event_type="challenge_completed",
+                        xp_amount=ch.xp_reward,
+                        description=f"Completed challenge: {ch.title}",
+                        idempotency_key=ch_key,
+                        related_id=ch.id,
+                    )
+                db.flush()
+                updated_challenges.append(user_ch)
+
+        return updated_challenges
+
+    @staticmethod
+    def sync_streak_challenges(
+        db: Session,
+        student_id: uuid.UUID,
+        streak_days: int,
+    ) -> List[UserChallenge]:
+        """Synchronize progress on active streak_target challenges to current streak_days."""
+        active_challenges = (
+            db.query(Challenge)
+            .filter(
+                Challenge.is_active.is_(True),
+                Challenge.challenge_type == "streak_target",
+            )
+            .all()
+        )
+
+        updated_challenges: List[UserChallenge] = []
+        safe_streak = max(0, int(streak_days or 0))
+        for ch in active_challenges:
+            user_ch = (
+                db.query(UserChallenge)
+                .filter(
+                    UserChallenge.student_id == student_id,
+                    UserChallenge.challenge_id == ch.id,
+                )
+                .first()
+            )
+            if not user_ch:
+                user_ch = UserChallenge(
+                    student_id=student_id,
+                    challenge_id=ch.id,
+                    current_progress=0,
+                    is_completed=False,
+                )
+                db.add(user_ch)
+                db.flush()
+
+            if not user_ch.is_completed:
+                user_ch.current_progress = safe_streak
+                if user_ch.current_progress >= ch.target_value:
+                    user_ch.is_completed = True
+                    user_ch.completed_at = datetime.now(timezone.utc)
+
                     ch_key = f"xp:{student_id}:challenge:{ch.id}"
                     GamificationService.award_xp_idempotent(
                         db,
@@ -538,6 +651,7 @@ class GamificationService:
         """Asynchronously and idempotently processes a single domain outbox event."""
         payload = event.payload or {}
         event_type = event.event_type
+        act_date = GamificationService._resolve_event_activity_date(event)
 
         if event_type == "assessment.completed":
             student_id = uuid.UUID(str(payload.get("student_id")))
@@ -585,7 +699,12 @@ class GamificationService:
             )
 
             profile = GamificationService.get_or_create_profile(db, student_id)
-            GamificationService.update_streak(db, profile)
+            GamificationService.update_streak(db, profile, activity_date=act_date)
+            GamificationService.sync_streak_challenges(
+                db,
+                student_id,
+                GamificationService.get_effective_streak_days(profile, reference_date=act_date),
+            )
             GamificationService.evaluate_badges(db, student_id)
 
             if assessment_type in ("adaptive", "practice"):
@@ -612,7 +731,12 @@ class GamificationService:
             )
 
             profile = GamificationService.get_or_create_profile(db, student_id)
-            GamificationService.update_streak(db, profile)
+            GamificationService.update_streak(db, profile, activity_date=act_date)
+            GamificationService.sync_streak_challenges(
+                db,
+                student_id,
+                GamificationService.get_effective_streak_days(profile, reference_date=act_date),
+            )
             GamificationService.evaluate_badges(db, student_id)
             GamificationService.evaluate_challenges(
                 db, student_id, "lesson_count", 1
@@ -636,7 +760,13 @@ class GamificationService:
             )
 
             profile = GamificationService.get_or_create_profile(db, student_id)
-            GamificationService.update_streak(db, profile)
+            GamificationService.update_streak(db, profile, activity_date=act_date)
+            GamificationService.sync_streak_challenges(
+                db,
+                student_id,
+                GamificationService.get_effective_streak_days(profile, reference_date=act_date),
+            )
+            GamificationService.evaluate_badges(db, student_id)
             return True
 
         return False

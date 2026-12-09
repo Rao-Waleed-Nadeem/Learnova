@@ -218,6 +218,23 @@ def test_resource_activity_logging(client_with_db: TestClient, curriculum_fixtur
     assert data["duration_seconds"] == 120
     assert data["student_id"] == str(student.id)
 
+    # Studying a resource also emits and processes resource.reviewed (+15 XP idempotently + streak=1)
+    prof_res = client_with_db.get("/api/v1/gamification/profile", headers=auth_header(student))
+    assert prof_res.status_code == 200
+    assert prof_res.json()["xp"] == 15
+    assert prof_res.json()["streak_days"] == 1
+
+    # Repeating activity on the same resource awards no duplicate XP
+    res_repeat = client_with_db.post(
+        f"/api/v1/resources/{resource.id}/activity",
+        json={"event_type": "read", "duration_seconds": 30},
+        headers=auth_header(student),
+    )
+    assert res_repeat.status_code == 200
+    prof_res_after = client_with_db.get("/api/v1/gamification/profile", headers=auth_header(student))
+    assert prof_res_after.json()["xp"] == 15
+    assert prof_res_after.json()["streak_days"] == 1
+
 
 def test_learning_map_readiness(client_with_db: TestClient, curriculum_fixture):
     """AC-P4-14: Learning map evaluates readiness: Topic 1 is ready, Topic 2 is locked until Topic 1 lessons finish."""

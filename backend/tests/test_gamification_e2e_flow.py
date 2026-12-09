@@ -11,10 +11,14 @@ Validates the full gamification journey per E2E testing patterns:
 8. Chronological XP audit ledger pagination.
 """
 
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Any
 import uuid
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app.models.gamification import GamificationProfile
 
 
 @pytest.fixture
@@ -283,3 +287,42 @@ def test_gamification_leaderboard_and_privacy_toggle(
     assert tester_entry_public is not None
     assert tester_entry_public["display_name"] == "Gamification Tester"
     assert tester_entry_public["avatar"] == "GT"
+
+
+def test_duplicate_gamification_event_replay_does_not_advance_streak(
+    client_with_db: TestClient,
+    db_session: Session,
+    authenticated_student: Dict[str, Any],
+) -> None:
+    """Replaying POST /gamification/events with an existing idempotency_key on a new day must not mutate streak."""
+    headers = authenticated_student["headers"]
+    student_id = uuid.UUID(authenticated_student["user_id"])
+    idemp_key = f"replay_streak_{uuid.uuid4().hex[:8]}"
+
+    payload = {
+        "event_type": "lesson_completed",
+        "xp_amount": 50,
+        "description": "Completed Lesson 1",
+        "related_id": "lesson-1",
+        "idempotency_key": idemp_key,
+    }
+    first = client_with_db.post("/api/v1/gamification/events", json=payload, headers=headers)
+    assert first.status_code == 200
+    assert first.json()["is_newly_awarded"] is True
+    assert first.json()["profile"]["streak_days"] == 1
+
+    # Simulate student's last_active_date being yesterday so a real new event would increment streak to 2
+    profile = db_session.query(GamificationProfile).filter_by(student_id=student_id).one()
+    yesterday = datetime.now(timezone.utc).date() - timedelta(days=1)
+    profile.last_active_date = yesterday
+    db_session.commit()
+
+    replay = client_with_db.post("/api/v1/gamification/events", json=payload, headers=headers)
+    assert replay.status_code == 200
+    replay_data = replay.json()
+    assert replay_data["is_newly_awarded"] is False
+    assert replay_data["xp_awarded"] == 0
+    assert replay_data["profile"]["streak_days"] == 1
+    db_session.expire_all()
+    prof_after = db_session.query(GamificationProfile).filter_by(student_id=student_id).one()
+    assert prof_after.last_active_date == yesterday

@@ -23,6 +23,7 @@ import {
 
 import { StudentUser } from '../../types';
 import { UserResponse } from '../../services/api/authApi';
+import { LearnovaLogo } from '../../components/common/LearnovaLogo';
 
 export interface AboutPageProps {
   currentStudent?: StudentUser | null;
@@ -80,16 +81,9 @@ export const AboutPage: React.FC<AboutPageProps> = ({
         {/* Brand */}
         <div
           onClick={() => onNavigate('landing')}
-          className="cursor-pointer group flex items-center gap-3 shrink-0"
+          className="cursor-pointer group flex items-center shrink-0"
         >
-          <img
-            src="/learnova-logo.png"
-            alt="Learnova"
-            className="h-8 w-auto object-contain filter drop-shadow-[0_0_12px_rgba(34,211,238,0.35)]"
-          />
-          <span className="font-sans text-sm sm:text-base font-bold tracking-[0.25em] uppercase text-white group-hover:text-cyan-300 transition-colors">
-            Learnova
-          </span>
+          <LearnovaLogo variant="dark" size="md" />
         </div>
 
         {/* Clean, Page-Only Navigation Links */}

@@ -6,6 +6,7 @@ import { renderToString } from 'react-dom/server';
 import { storage, CURRENT_ADMIN, CURRENT_TEACHER, CURRENT_STUDENT } from '../services/storageService.ts';
 import { Course, Topic, Lesson, Assessment, QuestionData, AssessmentAttempt, LearningResource } from '../types/index.ts';
 import { mapBackendResourceToResource } from '../services/api/coursesApi.ts';
+import { mapBackendProfileToProfile } from '../services/api/gamificationApi.ts';
 
 // Student Portal Pages
 import { StudentDashboardPage } from '../pages/student/StudentDashboardPage.tsx';
@@ -723,6 +724,121 @@ describe('UI Rendering & Studio-Grade Micro-Interactions Verification', () => {
       );
       assert.ok(html.includes('var(--color-primary-600)'), 'Outline button uses var(--color-primary-600)');
       assert.ok(html.includes('var(--color-primary-100)'), 'Outline button uses var(--color-primary-100)');
+    });
+  });
+
+  describe('Gamification Streak & Sidebar Level Progress', () => {
+    it('mapBackendProfileToProfile preserves empty lastActiveDate when null and maps streakDays', () => {
+      const mappedNull = mapBackendProfileToProfile({
+        student_id: 'stu-1',
+        xp: 0,
+        level: 1,
+        current_level_floor_xp: 0,
+        next_level_xp: 250,
+        progress_percent: 0,
+        streak_days: 0,
+        last_active_date: null,
+        is_opted_in_leaderboard: false,
+      });
+      assert.strictEqual(mappedNull.lastActiveDate, '');
+      assert.strictEqual(mappedNull.streakDays, 0);
+
+      const mappedActive = mapBackendProfileToProfile({
+        student_id: 'stu-1',
+        xp: 300,
+        level: 2,
+        current_level_floor_xp: 250,
+        next_level_xp: 600,
+        progress_percent: 14,
+        streak_days: 4,
+        last_active_date: '2026-12-09',
+        is_opted_in_leaderboard: true,
+      });
+      assert.strictEqual(mappedActive.lastActiveDate, '2026-12-09');
+      assert.strictEqual(mappedActive.streakDays, 4);
+    });
+
+    it('storageService.awardXP progresses, preserves same-day, unlocks badge-streak, and resets on gap', () => {
+      if (typeof globalThis.localStorage === 'undefined') {
+        const store = new Map<string, string>();
+        (globalThis as any).localStorage = {
+          getItem: (k: string) => store.get(k) ?? null,
+          setItem: (k: string, v: string) => { store.set(k, v); },
+          removeItem: (k: string) => { store.delete(k); },
+          clear: () => { store.clear(); },
+        };
+      }
+      localStorage.clear();
+
+      const initial = storage.getGamificationProfile();
+      assert.strictEqual(initial.streakDays, 0);
+      assert.strictEqual(initial.lastActiveDate, '');
+
+      const today = new Date().toISOString().split('T')[0];
+      storage.awardXP('lesson_completed', 50, 'Lesson 1');
+      let prof = storage.getGamificationProfile();
+      assert.strictEqual(prof.streakDays, 1);
+      assert.strictEqual(prof.lastActiveDate, today);
+
+      storage.awardXP('lesson_completed', 50, 'Lesson 2');
+      prof = storage.getGamificationProfile();
+      assert.strictEqual(prof.streakDays, 1);
+
+      const yesterday = new Date(Date.now() - 86_400_000).toISOString().split('T')[0];
+      storage.saveGamificationProfile({ ...prof, streakDays: 2, lastActiveDate: yesterday });
+      storage.awardXP('practice_completed', 120, 'Practice 1');
+      prof = storage.getGamificationProfile();
+      assert.strictEqual(prof.streakDays, 3);
+      assert.strictEqual(prof.lastActiveDate, today);
+      const streakBadge = storage.getBadges().find((b) => b.id === 'badge-streak');
+      assert.strictEqual(streakBadge?.isUnlocked, true);
+
+      const threeDaysAgo = new Date(Date.now() - 3 * 86_400_000).toISOString().split('T')[0];
+      storage.saveGamificationProfile({ ...prof, streakDays: 5, lastActiveDate: threeDaysAgo });
+      storage.awardXP('lesson_completed', 50, 'Lesson 3');
+      prof = storage.getGamificationProfile();
+      assert.strictEqual(prof.streakDays, 1);
+      assert.strictEqual(prof.lastActiveDate, today);
+    });
+
+    it('StudentLayout uses real level math (250 XP -> Level 2, 0/350 XP) and StudentDashboardPage singularizes 1 Day', () => {
+      const profile1Day = {
+        id: 'gp-1',
+        studentId: 'stu-1',
+        xp: 250,
+        level: 2,
+        streakDays: 1,
+        lastActiveDate: '2026-12-09',
+      };
+      const layoutHtml = renderToString(
+        React.createElement(StudentLayout, {
+          currentPage: 'dashboard',
+          onNavigate: () => {},
+          currentUser: CURRENT_STUDENT,
+          gamificationProfile: profile1Day,
+        })
+      );
+      const cleanLayoutHtml = layoutHtml.replace(/<!-- -->/g, '');
+      assert.ok(cleanLayoutHtml.includes('Level 2'));
+      assert.ok(cleanLayoutHtml.includes('0 / 350 XP'));
+
+      const dashHtml = renderToString(
+        React.createElement(StudentDashboardPage, {
+          currentUser: CURRENT_STUDENT,
+          gamificationProfile: profile1Day,
+          enrollments: [],
+          courses: [],
+          topics: [],
+          lessons: [],
+          masteryStates: [],
+          badges: [],
+          recentAttempts: [],
+          assessments: [],
+          onNavigate: () => {},
+        })
+      ).replace(/<!-- -->/g, '');
+      assert.ok(dashHtml.includes('1 Day'));
+      assert.ok(!dashHtml.includes('1 Days'));
     });
   });
 });

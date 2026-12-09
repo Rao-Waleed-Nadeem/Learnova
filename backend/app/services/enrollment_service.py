@@ -424,6 +424,39 @@ class EnrollmentService:
         db.commit()
         db.refresh(activity)
 
+        outbox_event = DomainOutboxEvent(
+            event_type="resource.reviewed",
+            aggregate_type="resource_activity",
+            aggregate_id=str(activity.id),
+            idempotency_key=f"outbox_resource_reviewed_{activity.id}",
+            payload={
+                "activity_id": str(activity.id),
+                "student_id": str(student.id),
+                "resource_id": str(resource.id),
+                "resource_title": resource.title,
+                "event_type": data.event_type,
+                "occurred_at": (
+                    activity.occurred_at.isoformat()
+                    if activity.occurred_at
+                    else datetime.now(timezone.utc).isoformat()
+                ),
+            },
+            status="pending",
+        )
+        db.add(outbox_event)
+
+        # Synchronously process event so XP and streak are immediately awarded in the database
+        try:
+            from app.services.gamification_service import GamificationService
+
+            if GamificationService.process_outbox_event(db, outbox_event):
+                outbox_event.status = "published"
+                outbox_event.published_at = datetime.now(timezone.utc)
+        except Exception:
+            pass
+
+        db.commit()
+
         return ResourceActivityResponse(
             id=activity.id,
             enrollment_id=activity.enrollment_id,

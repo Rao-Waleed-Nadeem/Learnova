@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { authApi, UserResponse } from '../../services/api/authApi';
 import { CuteAuthAvatar } from '../../components/auth/CuteAuthAvatar';
+import { LearnovaLogo } from '../../components/common/LearnovaLogo';
 
 interface AuthPageProps {
   initialMode?: 'signin' | 'register';
@@ -248,11 +249,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             className="w-full h-full object-cover"
           />
           {/* Subtle, elegant translucent brand tag in the top corner */}
-          <div className="absolute top-6 left-6 flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-black/40 backdrop-blur-md border border-white/20 text-white shadow-lg">
-            <img src="/learnova-logo.png" alt="Learnova" className="h-7 w-auto object-contain" />
-            <span className="font-extrabold text-base tracking-tight text-white leading-none">
-              Learnova
-            </span>
+          <div className="absolute top-6 left-6 flex items-center px-3.5 py-2 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-white/20 text-white shadow-lg">
+            <LearnovaLogo variant="dark" size="sm" />
           </div>
         </div>
 

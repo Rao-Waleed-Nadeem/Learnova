@@ -56,6 +56,8 @@ class OutboxProcessor:
 
         self._task: Optional[asyncio.Task] = None
         self._stop_event: asyncio.Event = asyncio.Event()
+        self._wake_event: asyncio.Event = asyncio.Event()
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._is_running: bool = False
         self._is_leader: bool = False
         self._advisory_conn: Optional[Any] = None
@@ -110,7 +112,9 @@ class OutboxProcessor:
             logger.warning("OutboxProcessor is already running.")
             return
 
+        self._loop = asyncio.get_running_loop()
         self._stop_event.clear()
+        self._wake_event.clear()
         self._is_running = True
         self._task = asyncio.create_task(self.run_forever(), name="learnova_outbox_processor")
         logger.info(
@@ -120,6 +124,15 @@ class OutboxProcessor:
             self.max_attempts,
         )
 
+    def notify_new_event(self) -> None:
+        """Wake the polling loop early when a new outbox event is enqueued."""
+        if not self._is_running or self._loop is None or self._loop.is_closed():
+            return
+        try:
+            self._loop.call_soon_threadsafe(self._wake_event.set)
+        except Exception:
+            pass
+
     async def stop(self) -> None:
         """Gracefully stop the background processor within configured shutdown timeout."""
         if not self._is_running:
@@ -127,6 +140,7 @@ class OutboxProcessor:
 
         logger.info("OutboxProcessor stopping...")
         self._stop_event.set()
+        self._wake_event.set()
         self._is_running = False
 
         if self._task:
@@ -147,6 +161,7 @@ class OutboxProcessor:
             finally:
                 self._task = None
 
+        self._loop = None
         # Release advisory lock if held
         self._release_advisory_lock()
         logger.info("OutboxProcessor stopped successfully.")
@@ -243,11 +258,24 @@ class OutboxProcessor:
                     self._last_error = str(exc)
                     logger.warning("Recoverable error in outbox polling cycle: %s", exc)
 
-            # Interruptible sleep: wake up immediately when stop_event is set
+            # Interruptible sleep: wake up immediately when stop_event or wake_event is set
+            stop_wait = asyncio.create_task(self._stop_event.wait())
+            wake_wait = asyncio.create_task(self._wake_event.wait())
             try:
-                await asyncio.wait_for(self._stop_event.wait(), timeout=self.poll_interval)
-            except asyncio.TimeoutError:
-                pass
+                _done, pending = await asyncio.wait(
+                    {stop_wait, wake_wait},
+                    timeout=self.poll_interval,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                for task in pending:
+                    task.cancel()
+                if pending:
+                    await asyncio.gather(*pending, return_exceptions=True)
+                self._wake_event.clear()
+            finally:
+                for task in (stop_wait, wake_wait):
+                    if not task.done():
+                        task.cancel()
 
 
 def create_outbox_processor(

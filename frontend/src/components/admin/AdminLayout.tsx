@@ -20,6 +20,7 @@ import {
 import { UserAccount } from '../../types';
 import { ToastMessage } from '../teacher/TeacherLayout';
 import { DesignStudioWidget } from '../ui/DesignStudioWidget';
+import { LearnovaMark } from '../common/LearnovaLogo';
 import { AppFooter } from '../ui/AppFooter';
 import { Avatar } from '../ui/Avatar';
 import { useTheme } from '../../context/ThemeContext';
@@ -178,10 +179,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   sidebarCollapsed ? 'w-10 h-10' : 'w-9 h-9'
                 }`}
               >
-                <img
-                  src="/learnova-icon.png"
-                  alt="Learnova"
-                  className="w-7 h-7 object-contain transition-transform group-hover:scale-105"
+                <LearnovaMark
+                  variant="auto"
+                  className="w-7 h-7 transition-transform group-hover:scale-105"
                 />
               </div>
               {!sidebarCollapsed && (

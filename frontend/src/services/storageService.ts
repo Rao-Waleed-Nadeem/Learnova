@@ -321,7 +321,7 @@ const SEED_GAMIFICATION_PROFILE: GamificationProfile = {
   xp: 0,
   level: 1,
   streakDays: 0,
-  lastActiveDate: new Date().toISOString().split('T')[0],
+  lastActiveDate: '',
 };
 
 const SEED_XP_EVENTS: XPEvent[] = [];
@@ -915,8 +915,36 @@ class StorageService {
     }
     profile.xp = newXP;
     profile.level = level;
-    profile.lastActiveDate = new Date().toISOString().split('T')[0];
+
+    const today = new Date().toISOString().split('T')[0];
+    if (type !== 'daily_streak' && type !== 'badge_earned') {
+      const lastDate = (profile.lastActiveDate || '').split('T')[0];
+      if (!lastDate) {
+        profile.streakDays = 1;
+        profile.lastActiveDate = today;
+      } else if (lastDate === today) {
+        if ((profile.streakDays || 0) === 0) {
+          profile.streakDays = 1;
+        }
+      } else {
+        const lastMs = Date.parse(`${lastDate}T00:00:00Z`);
+        const todayMs = Date.parse(`${today}T00:00:00Z`);
+        const diffDays = Math.round((todayMs - lastMs) / 86_400_000);
+        if (diffDays === 1) {
+          profile.streakDays = Math.max(1, profile.streakDays || 0) + 1;
+          profile.lastActiveDate = today;
+        } else if (diffDays >= 2) {
+          profile.streakDays = 1;
+          profile.lastActiveDate = today;
+        }
+      }
+    }
+
     this.saveGamificationProfile(profile);
+
+    if (profile.streakDays >= 3) {
+      this.unlockBadge('badge-streak');
+    }
 
     return event;
   }

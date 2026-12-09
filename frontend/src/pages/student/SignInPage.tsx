@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Eye, EyeOff, Lock, Mail, ArrowRight, ShieldCheck } from 'lucide-react';
 import { StudentUser } from '../../types';
 import { authApi, mapUserResponseToStudentUser } from '../../services/api/authApi';
+import { LearnovaLogo } from '../../components/common/LearnovaLogo';
 
 interface SignInPageProps {
   onSignInSuccess: (user: StudentUser) => void;
@@ -55,11 +56,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
   return (
     <div className="min-h-screen bg-[#F5F7FA] dark:bg-[#0F1218] flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <img
-          src="/learnova-logo.png"
-          alt="Learnova"
-          className="h-12 w-auto object-contain mx-auto mb-3"
-        />
+        <LearnovaLogo variant="auto" size="lg" className="justify-center mb-3" />
         <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight">
           Welcome back to Learnova
         </h1>

@@ -97,7 +97,7 @@ export function mapBackendProfileToProfile(p: BackendGamificationProfileResponse
     xp: p.xp,
     level: p.level,
     streakDays: p.streak_days,
-    lastActiveDate: p.last_active_date || new Date().toISOString(),
+    lastActiveDate: p.last_active_date || '',
     isOptedInLeaderboard: p.is_opted_in_leaderboard ?? true,
   };
 }

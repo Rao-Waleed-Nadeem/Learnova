@@ -1,7 +1,7 @@
 """Tests for Gamification profile, level progression arithmetic, and streak engine."""
 
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Dict
 
 import pytest
@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core.security import create_access_token
-from app.models.gamification import GamificationProfile
+from app.models.gamification import Challenge, GamificationProfile, UserChallenge, XPLedger
 from app.models.role import Role
 from app.models.user import User
 from app.services.gamification_service import GamificationService
@@ -162,3 +162,122 @@ def test_gamification_profile_endpoints(
     db_session.expire_all()
     prof = db_session.query(GamificationProfile).filter_by(student_id=student.id).one()
     assert prof.is_opted_in_leaderboard is True
+
+
+def test_effective_streak_expires_when_inactive_for_two_or_more_days(
+    seed_gamification_student: Dict, db_session: Session
+):
+    """Expired streaks (>= 2 days gap) return 0 on profile reads without wiping active today/yesterday streaks."""
+    client: TestClient = seed_gamification_student["client"]
+    token = seed_gamification_student["token"]
+    student = seed_gamification_student["student"]
+
+    today = datetime.now(timezone.utc).date()
+    profile = GamificationService.get_or_create_profile(db_session, student.id)
+    profile.streak_days = 5
+    profile.last_active_date = today - timedelta(days=2)
+    db_session.commit()
+
+    assert GamificationService.get_effective_streak_days(profile, reference_date=today) == 0
+    resp_expired = client.get(
+        "/api/v1/gamification/profile",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp_expired.status_code == 200
+    assert resp_expired.json()["streak_days"] == 0
+
+    # Active yesterday remains alive
+    profile.last_active_date = today - timedelta(days=1)
+    db_session.commit()
+    resp_active = client.get(
+        "/api/v1/gamification/profile",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp_active.status_code == 200
+    assert resp_active.json()["streak_days"] == 5
+
+
+def test_streak_guards_out_of_order_dates_and_zero_streak_recovery(
+    seed_gamification_student: Dict, db_session: Session
+):
+    """Out-of-order historical dates must not rewind streaks; same-day zero streak recovers to 1."""
+    student = seed_gamification_student["student"]
+    profile = GamificationService.get_or_create_profile(db_session, student.id)
+
+    d1 = date(2026, 11, 10)
+    d2 = date(2026, 11, 11)
+    GamificationService.update_streak(db_session, profile, activity_date=d1)
+    GamificationService.update_streak(db_session, profile, activity_date=d2)
+    assert profile.streak_days == 2
+    assert profile.last_active_date == d2
+
+    # Delayed event from 5 days earlier must be ignored
+    changed = GamificationService.update_streak(
+        db_session, profile, activity_date=date(2026, 11, 6)
+    )
+    assert changed is False
+    assert profile.streak_days == 2
+    assert profile.last_active_date == d2
+
+    # Corrupted 0 streak on active day recovers to 1
+    profile.streak_days = 0
+    db_session.flush()
+    recovered = GamificationService.update_streak(db_session, profile, activity_date=d2)
+    assert recovered is True
+    assert profile.streak_days == 1
+
+
+def test_sync_streak_challenges_progresses_and_awards_xp_idempotently(
+    seed_gamification_student: Dict, db_session: Session
+):
+    """streak_target challenge tracks streak days (1->2->3), completes at 3, and awards +150 XP once."""
+    student = seed_gamification_student["student"]
+    ch = (
+        db_session.query(Challenge)
+        .filter(Challenge.id == "challenge-weekly-streak")
+        .first()
+    )
+    if not ch:
+        ch = Challenge(
+            id="challenge-weekly-streak",
+            title="Streak Master",
+            description="Maintain a 3-day continuous learning streak.",
+            xp_reward=150,
+            challenge_type="streak_target",
+            target_value=3,
+            is_active=True,
+        )
+        db_session.add(ch)
+        db_session.commit()
+
+    GamificationService.sync_streak_challenges(db_session, student.id, 1)
+    uc1 = (
+        db_session.query(UserChallenge)
+        .filter_by(student_id=student.id, challenge_id=ch.id)
+        .one()
+    )
+    assert uc1.current_progress == 1
+    assert uc1.is_completed is False
+
+    GamificationService.sync_streak_challenges(db_session, student.id, 2)
+    assert uc1.current_progress == 2
+    assert uc1.is_completed is False
+
+    GamificationService.sync_streak_challenges(db_session, student.id, 3)
+    assert uc1.current_progress == 3
+    assert uc1.is_completed is True
+    assert uc1.completed_at is not None
+
+    # Repeat call does not duplicate challenge reward XP
+    GamificationService.sync_streak_challenges(db_session, student.id, 4)
+    ledger_rows = (
+        db_session.query(XPLedger)
+        .filter_by(
+            student_id=student.id,
+            event_type="challenge_completed",
+            related_id=ch.id,
+        )
+        .all()
+    )
+    assert len(ledger_rows) == 1
+    assert ledger_rows[0].xp_earned == 150

@@ -50,6 +50,7 @@ interface LessonWorkspacePageProps {
   assessments?: Assessment[];
   isCompleted: boolean;
   onMarkComplete: (lessonId: string, courseId: string, topicId: string) => void;
+  onResourceStudied?: () => void;
   onNavigate: (page: StudentNavigationPage, params?: Record<string, string>) => void;
 }
 
@@ -64,6 +65,7 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
   assessments = [],
   isCompleted,
   onMarkComplete,
+  onResourceStudied,
   onNavigate,
 }) => {
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
@@ -132,13 +134,19 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
   const handleCopyCode = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
     setCopiedCodeId(id);
-    curriculumApi.recordResourceActivity(id, { event_type: 'read', duration_seconds: 15 }).catch(() => {});
+    curriculumApi
+      .recordResourceActivity(id, { event_type: 'read', duration_seconds: 15 })
+      .then(() => onResourceStudied?.())
+      .catch(() => {});
     setTimeout(() => setCopiedCodeId(null), 2000);
   };
 
   const handleResourceClick = (id: string, type: string) => {
     const event_type = type === 'video' ? 'watch' : 'read';
-    curriculumApi.recordResourceActivity(id, { event_type, duration_seconds: 30 }).catch(() => {});
+    curriculumApi
+      .recordResourceActivity(id, { event_type, duration_seconds: 30 })
+      .then(() => onResourceStudied?.())
+      .catch(() => {});
   };
 
   const handleDownloadResource = async (res: LearningResource) => {
@@ -154,7 +162,10 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      curriculumApi.recordResourceActivity(res.id, { event_type: 'read', duration_seconds: 30 }).catch(() => {});
+      curriculumApi
+        .recordResourceActivity(res.id, { event_type: 'read', duration_seconds: 30 })
+        .then(() => onResourceStudied?.())
+        .catch(() => {});
     } catch (err: any) {
       setResourceError(err?.message || `Failed to download "${res.title}".`);
     } finally {
@@ -170,7 +181,10 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
       const url = URL.createObjectURL(blob);
       window.open(url, '_blank', 'noopener,noreferrer');
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      curriculumApi.recordResourceActivity(res.id, { event_type: 'read', duration_seconds: 30 }).catch(() => {});
+      curriculumApi
+        .recordResourceActivity(res.id, { event_type: 'read', duration_seconds: 30 })
+        .then(() => onResourceStudied?.())
+        .catch(() => {});
     } catch (err: any) {
       setResourceError(err?.message || `Failed to open preview for "${res.title}".`);
     } finally {

@@ -1,6 +1,7 @@
 """Tests for Gamification outbox event consumer, retry backoff, and event dispatcher."""
 
 import uuid
+from datetime import date, datetime, timedelta, timezone
 from typing import Dict
 
 import pytest
@@ -8,7 +9,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core.security import create_access_token
-from app.models.gamification import GamificationProfile, XPLedger
+from app.models.gamification import (
+    Badge,
+    Challenge,
+    GamificationProfile,
+    UserBadge,
+    UserChallenge,
+    XPLedger,
+)
 from app.models.outbox import DomainOutboxEvent
 from app.models.role import Role
 from app.models.user import User
@@ -238,3 +246,107 @@ def test_worker_persists_retry_metadata_and_dead_letters(
     db_session.refresh(malformed_event)
     assert malformed_event.status == "failed"
     assert malformed_event.retry_count == 5
+
+
+def test_outbox_resource_reviewed_unlocks_streak_badge_and_challenge_and_uses_event_date(
+    seed_outbox_context: Dict, db_session: Session
+):
+    """resource.reviewed evaluates badge-streak and streak_target on day 3; events honor payload timestamps."""
+    student = seed_outbox_context["student"]
+
+    if not db_session.query(Badge).filter_by(id="badge-streak").first():
+        db_session.add(
+            Badge(
+                id="badge-streak",
+                title="Streak Sentinel",
+                description="3-day streak",
+                icon="Flame",
+                category="streak",
+                criteria_type="streak_days",
+                criteria_threshold=3.0,
+            )
+        )
+    if not db_session.query(Challenge).filter_by(id="challenge-weekly-streak").first():
+        db_session.add(
+            Challenge(
+                id="challenge-weekly-streak",
+                title="Streak Master",
+                description="Maintain a 3-day continuous learning streak.",
+                xp_reward=150,
+                challenge_type="streak_target",
+                target_value=3,
+                is_active=True,
+            )
+        )
+    db_session.commit()
+
+    # Seed an active 2-day streak ending yesterday
+    today = datetime.now(timezone.utc).date()
+    yesterday = today - timedelta(days=1)
+    profile = GamificationService.get_or_create_profile(db_session, student.id)
+    profile.streak_days = 2
+    profile.last_active_date = yesterday
+    db_session.commit()
+
+    # Day 3 activity comes via resource.reviewed with explicit today timestamp
+    ev_res = DomainOutboxEvent(
+        event_type="resource.reviewed",
+        aggregate_type="resource_activity",
+        aggregate_id=str(uuid.uuid4()),
+        idempotency_key=f"outbox_res_day3_{uuid.uuid4().hex}",
+        payload={
+            "student_id": str(student.id),
+            "resource_id": str(uuid.uuid4()),
+            "resource_title": "Day 3 Reading",
+            "occurred_at": datetime(
+                today.year, today.month, today.day, 12, 0, tzinfo=timezone.utc
+            ).isoformat(),
+        },
+        status="pending",
+    )
+    db_session.add(ev_res)
+    db_session.commit()
+
+    assert GamificationService.process_outbox_event(db_session, ev_res) is True
+    db_session.commit()
+
+    db_session.expire_all()
+    prof = GamificationService.get_or_create_profile(db_session, student.id)
+    assert prof.streak_days == 3
+    assert prof.last_active_date == today
+    assert (
+        db_session.query(UserBadge)
+        .filter_by(student_id=student.id, badge_id="badge-streak")
+        .first()
+        is not None
+    )
+    uc = (
+        db_session.query(UserChallenge)
+        .filter_by(student_id=student.id, challenge_id="challenge-weekly-streak")
+        .first()
+    )
+    assert uc is not None and uc.is_completed is True and uc.current_progress == 3
+
+    # A delayed assessment.completed from 4 days ago must NOT wipe the 3-day streak
+    old_ts = datetime.combine(today - timedelta(days=4), datetime.min.time(), tzinfo=timezone.utc)
+    ev_old = DomainOutboxEvent(
+        event_type="assessment.completed",
+        aggregate_type="assessment_attempt",
+        aggregate_id=str(uuid.uuid4()),
+        idempotency_key=f"outbox_old_asm_{uuid.uuid4().hex}",
+        payload={
+            "attempt_id": str(uuid.uuid4()),
+            "student_id": str(student.id),
+            "assessment_type": "adaptive",
+            "completed_at": old_ts.isoformat(),
+        },
+        status="pending",
+    )
+    db_session.add(ev_old)
+    db_session.commit()
+
+    assert GamificationService.process_outbox_event(db_session, ev_old) is True
+    db_session.commit()
+    db_session.refresh(prof)
+    assert prof.streak_days == 3
+    assert prof.last_active_date == today

@@ -21,8 +21,10 @@ import {
   Sparkles,
   Palette,
 } from 'lucide-react';
-import { StudentUser, GamificationProfile } from '../../types';
+import { StudentUser, GamificationProfile, XPEvent, Badge } from '../../types';
+import { calculateLevelFromXP } from '../../utils/studentLogic';
 import { DesignStudioWidget } from '../ui/DesignStudioWidget';
+import { LearnovaMark } from '../common/LearnovaLogo';
 import { AppFooter } from '../ui/AppFooter';
 import { Avatar } from '../ui/Avatar';
 import { useTheme } from '../../context/ThemeContext';
@@ -59,6 +61,8 @@ interface StudentLayoutProps {
   onNavigate: (page: StudentNavigationPage, params?: Record<string, string>) => void;
   currentUser: StudentUser;
   gamificationProfile: GamificationProfile;
+  xpEvents?: XPEvent[];
+  badges?: Badge[];
   toasts?: ToastMessage[];
   onDismissToast?: (id: string) => void;
   onSwitchPortal?: () => void;
@@ -74,6 +78,8 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
   onNavigate,
   currentUser,
   gamificationProfile,
+  xpEvents = [],
+  badges = [],
   toasts = [],
   onDismissToast,
   onSwitchPortal,
@@ -90,6 +96,42 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
   const [designStudioOpen, setDesignStudioOpen] = useState(false);
   const { actualTheme, setTheme } = useTheme();
   const isDark = actualTheme === 'dark';
+
+  const levelInfo = calculateLevelFromXP(gamificationProfile.xp);
+  const tierSpanXP = Math.max(1, levelInfo.nextLevelXP - levelInfo.currentLevelFloorXP);
+  const tierCurrentXP = Math.max(0, gamificationProfile.xp - levelInfo.currentLevelFloorXP);
+
+  const notifications = React.useMemo(() => {
+    const items: Array<{ id: string; title: string; subtitle: string; highlight?: boolean }> = [];
+    if (gamificationProfile.streakDays > 0) {
+      items.push({
+        id: 'notif-streak',
+        title: 'Active Learning Streak',
+        subtitle: `${gamificationProfile.streakDays} ${gamificationProfile.streakDays === 1 ? 'day' : 'days'} active`,
+        highlight: true,
+      });
+    }
+    const unlockedBadges = [...badges]
+      .filter((b) => b.isUnlocked)
+      .sort((a, b) => (b.earnedAt || '').localeCompare(a.earnedAt || ''))
+      .slice(0, 2);
+    for (const badge of unlockedBadges) {
+      items.push({
+        id: `notif-badge-${badge.id}`,
+        title: 'Badge Earned',
+        subtitle: `${badge.title} unlocked`,
+      });
+    }
+    for (const ev of xpEvents.slice(0, 3)) {
+      if (items.length >= 4) break;
+      items.push({
+        id: `notif-xp-${ev.id}`,
+        title: ev.description,
+        subtitle: `+${ev.xpEarned} XP`,
+      });
+    }
+    return items;
+  }, [gamificationProfile.streakDays, badges, xpEvents]);
 
   const toggleTheme = () => {
     setTheme(isDark ? 'light' : 'dark');
@@ -158,10 +200,9 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
                   sidebarCollapsed ? 'w-10 h-10' : 'w-9 h-9'
                 }`}
               >
-                <img
-                  src="/learnova-icon.png"
-                  alt="Learnova"
-                  className="w-7 h-7 object-contain transition-transform group-hover:scale-105"
+                <LearnovaMark
+                  variant="auto"
+                  className="w-7 h-7 transition-transform group-hover:scale-105"
                 />
               </div>
               {!sidebarCollapsed && (
@@ -224,16 +265,16 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
               <div className="flex items-center justify-between text-xs mb-1.5">
                 <span className="font-bold text-gray-900 dark:text-white flex items-center gap-1">
                   <Sparkles className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                  Level {gamificationProfile.level}
+                  Level {levelInfo.level}
                 </span>
                 <span className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
-                  {gamificationProfile.xp % 500} / 500 XP
+                  {tierCurrentXP} / {tierSpanXP} XP
                 </span>
               </div>
               <div className="w-full h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-gradient-to-r from-indigo-500 to-indigo-600 rounded-full transition-all duration-500"
-                  style={{ width: `${Math.min(100, ((gamificationProfile.xp % 500) / 500) * 100)}%` }}
+                  style={{ width: `${levelInfo.progressPercent}%` }}
                 />
               </div>
             </div>
@@ -376,29 +417,50 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
                   aria-expanded={showNotifications}
                 >
                   <Bell className="w-4 h-4" />
-                  <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-indigo-600 ring-2 ring-white dark:ring-[#181C24]" />
+                  {notifications.length > 0 && (
+                    <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-indigo-600 ring-2 ring-white dark:ring-[#181C24]" />
+                  )}
                 </button>
 
                 {showNotifications && (
                   <div className="absolute right-0 mt-2 w-72 bg-white dark:bg-[#181C24] border border-[#D9DEE7] dark:border-[#2D3545] rounded-2xl shadow-xl p-3 z-50 text-xs">
                     <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100 dark:border-gray-800 font-bold text-gray-900 dark:text-white">
                       <span>Notifications</span>
-                      <span className="text-[10px] text-indigo-600 font-medium">3 unread</span>
+                      <span className="text-[10px] text-indigo-600 font-medium">
+                        {notifications.length} {notifications.length === 1 ? 'item' : 'items'}
+                      </span>
                     </div>
-                    <div className="space-y-1.5">
-                      <div className="p-2 rounded-lg bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50">
-                        <p className="font-semibold text-indigo-900 dark:text-indigo-200">Streak Milestone</p>
-                        <p className="text-[11px] text-gray-600 dark:text-gray-300">4 days active (+70 XP)</p>
+                    {notifications.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {notifications.map((item) => (
+                          <div
+                            key={item.id}
+                            className={
+                              item.highlight
+                                ? 'p-2 rounded-lg bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50'
+                                : 'p-2 rounded-lg bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700'
+                            }
+                          >
+                            <p
+                              className={
+                                item.highlight
+                                  ? 'font-semibold text-indigo-900 dark:text-indigo-200 truncate'
+                                  : 'font-semibold text-gray-800 dark:text-gray-200 truncate'
+                              }
+                            >
+                              {item.title}
+                            </p>
+                            <p className="text-[11px] text-gray-600 dark:text-gray-300 truncate">
+                              {item.subtitle}
+                            </p>
+                          </div>
+                        ))}
                       </div>
-                      <div className="p-2 rounded-lg bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700">
-                        <p className="font-semibold text-gray-800 dark:text-gray-200">Diagnostic Calibrated</p>
-                        <p className="text-[11px] text-gray-600 dark:text-gray-300">Python baseline calibrated</p>
-                      </div>
-                      <div className="p-2 rounded-lg bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700">
-                        <p className="font-semibold text-gray-800 dark:text-gray-200">Badge Earned</p>
-                        <p className="text-[11px] text-gray-600 dark:text-gray-300">Streak Sentinel unlocked</p>
-                      </div>
-                    </div>
+                    ) : (
+                      <p className="py-3 text-center text-[11px] text-gray-500 dark:text-gray-400">
+                        No activity notifications yet. Complete a lesson or assessment to start your streak.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

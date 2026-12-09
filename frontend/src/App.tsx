@@ -880,7 +880,14 @@ export default function App() {
             setGamificationProfile(storage.getGamificationProfile());
           }
         }
-        await refreshStudentCourseData();
+        if (res.fromBackend) {
+          await refreshStudentCourseData();
+          setTimeout(() => {
+            refreshGamificationData().catch(() => {});
+          }, 800);
+        } else {
+          await refreshStudentCourseData();
+        }
       } else {
         setGamificationProfile(storage.getGamificationProfile());
         setXpEvents(storage.getXPEvents());
@@ -994,7 +1001,14 @@ export default function App() {
             setGamificationProfile(storage.getGamificationProfile());
           }
         }
-        await refreshStudentCourseData();
+        if (res.fromBackend) {
+          await refreshStudentCourseData();
+          setTimeout(() => {
+            refreshGamificationData().catch(() => {});
+          }, 800);
+        } else {
+          await refreshStudentCourseData();
+        }
       } else {
         setGamificationProfile(storage.getGamificationProfile());
         setXpEvents(storage.getXPEvents());
@@ -1107,7 +1121,14 @@ export default function App() {
             setGamificationProfile(storage.getGamificationProfile());
           }
         }
-        await refreshStudentCourseData();
+        if (res.fromBackend) {
+          await refreshStudentCourseData();
+          setTimeout(() => {
+            refreshGamificationData().catch(() => {});
+          }, 800);
+        } else {
+          await refreshStudentCourseData();
+        }
       } else {
         setGamificationProfile(storage.getGamificationProfile());
         setXpEvents(storage.getXPEvents());
@@ -1165,6 +1186,39 @@ export default function App() {
     setLatestResult(resultObj);
     handleStudentNavigate('results');
     notify('success', `Examination submitted! +${res.xpAwarded} XP awarded.`);
+  };
+
+  const refreshGamificationData = async () => {
+    const [gProfile, gBadges, gChallenges, gXp, gLeaderboard] = await Promise.all([
+      gamificationApi.getProfile().catch(() => null),
+      gamificationApi.getBadges().catch(() => null),
+      gamificationApi.getChallenges().catch(() => null),
+      gamificationApi.getXPHistory().catch(() => null),
+      gamificationApi.getLeaderboard().catch(() => null),
+    ]);
+
+    if (gProfile) {
+      const mapped = mapBackendProfileToProfile(gProfile);
+      setGamificationProfile(mapped);
+      storage.saveGamificationProfile(mapped);
+    }
+    if (gBadges && gBadges.items) {
+      const mappedBadges = gBadges.items.map(mapBackendBadgeToBadge);
+      setBadges(mappedBadges);
+      storage.saveBadges(mappedBadges);
+    }
+    if (gChallenges && gChallenges.items) {
+      setChallenges(gChallenges.items.map(mapBackendChallengeToChallenge));
+    }
+    if (gXp && gXp.items) {
+      setXpEvents(gXp.items.map(mapBackendXPToXPEvent));
+    }
+    if (gLeaderboard) {
+      const lbItems = gLeaderboard.entries || gLeaderboard.leaderboard;
+      if (lbItems && lbItems.length > 0) {
+        setLeaderboard(lbItems.map(mapBackendLeaderboardToLeaderboard));
+      }
+    }
   };
 
   const refreshStudentCourseData = async () => {
@@ -1990,6 +2044,8 @@ export default function App() {
         onNavigate={handleStudentNavigate}
         currentUser={currentStudent}
         gamificationProfile={gamificationProfile}
+        xpEvents={xpEvents}
+        badges={badges}
         toasts={toasts}
         onDismissToast={handleDismissToast}
         onSignOut={handleStudentSignOut}
@@ -2075,6 +2131,9 @@ export default function App() {
             assessments={assessments}
             isCompleted={completions.some((c) => c.lessonId === (studentNavParams.lessonId || lessons[0]?.id))}
             onMarkComplete={handleMarkLessonComplete}
+            onResourceStudied={() => {
+              refreshGamificationData().catch(() => {});
+            }}
             onNavigate={handleStudentNavigate}
           />
         )}

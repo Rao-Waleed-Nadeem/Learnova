@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_active_user
@@ -66,15 +66,20 @@ def get_next_adaptive_question(
 @router.post("/{attempt_id}/submit", response_model=AssessmentResultResponse)
 def submit_attempt(
     attempt_id: UUID,
+    request: Request,
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ):
     """Finalize attempt, execute server-authoritative grading, and transactionally emit outbox event."""
-    return GradingService.submit_attempt(
+    result = GradingService.submit_attempt(
         db=db,
         attempt_id=attempt_id,
         student=current_user,
     )
+    processor = getattr(request.app.state, "outbox_processor", None)
+    if processor and getattr(processor, "is_running", False):
+        processor.notify_new_event()
+    return result
 
 
 @router.get("/{attempt_id}/result", response_model=AssessmentResultResponse)
