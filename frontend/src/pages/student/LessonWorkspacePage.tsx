@@ -9,7 +9,6 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
-  Sparkles,
   CheckCircle2,
   FileText,
   Code,
@@ -155,22 +154,6 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() =>
-              onNavigate('simplification_studio', {
-                courseId: course.id,
-                topicId: topic.id,
-                lessonId: lesson.id,
-              })
-            }
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-bold text-xs transition shadow-2xs cursor-pointer"
-            title="Open dedicated Simplification Studio"
-          >
-            <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-            <span>Simplify with AI</span>
-          </button>
-
-          <button
-            type="button"
             onClick={handleComplete}
             disabled={isCompleted}
             className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-bold text-xs transition shadow-2xs ${
@@ -227,7 +210,7 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
             </div>
           ) : (
             <div className="p-5 rounded-2xl bg-gray-50/50 dark:bg-[#1C212B]/50 border border-gray-200/80 dark:border-gray-800/80 text-xs text-gray-500 dark:text-gray-400">
-              No custom introduction written for this lesson yet. Review the official syllabus resources below or click "Simplify with AI" to generate an architectural breakdown.
+              No custom introduction written for this lesson yet. Review the official syllabus resources below.
             </div>
           )}
         </div>

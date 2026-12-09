@@ -235,12 +235,12 @@ export const AssessmentEditorPage: React.FC<AssessmentEditorPageProps> = ({
   const handleConfirmPublish = () => {
     if (!title.trim()) {
       onNotify('error', 'Please provide an assessment title before publishing.');
-      setStep(1);
+      setCurrentStep(1);
       return;
     }
     if (selectedQuestionIds.length === 0) {
       onNotify('error', 'Cannot publish an assessment with zero questions.');
-      setStep(2);
+      setCurrentStep(2);
       return;
     }
 
@@ -452,10 +452,10 @@ export const AssessmentEditorPage: React.FC<AssessmentEditorPageProps> = ({
           <FormField
             id="asm-type"
             label="Assessment Type"
-            helperText="Diagnostic identifies gaps before starting; Formative supports learning; Summative awards academic mastery score."
+            helperText="Diagnostic identifies gaps before starting; Formative & Adaptive support dynamic learning; Summative & Final evaluate overall mastery."
           >
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {(['diagnostic', 'formative', 'summative'] as AssessmentType[]).map((t) => (
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              {(['diagnostic', 'formative', 'summative', 'adaptive', 'final'] as AssessmentType[]).map((t) => (
                 <button
                   key={t}
                   type="button"

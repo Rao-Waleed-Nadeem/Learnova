@@ -84,6 +84,8 @@ export interface QuestionData {
   acceptedAnswers?: string[];
   caseSensitive?: boolean;
   matchingPairs?: MatchingPair[];
+  matchingLeftItems?: { id: string; text: string }[];
+  matchingRightOptions?: string[];
   expectedRubric?: string;
   createdAt: string;
   updatedAt: string;

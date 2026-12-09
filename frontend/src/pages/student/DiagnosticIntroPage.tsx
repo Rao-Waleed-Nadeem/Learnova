@@ -89,7 +89,7 @@ export const DiagnosticIntroPage: React.FC<DiagnosticIntroPageProps> = ({
           <div className="p-3 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#181C24]">
             <span className="text-gray-500 dark:text-gray-400 block mb-1">Question Count</span>
             <div className="font-bold text-gray-900 dark:text-white">
-              {assessment.questionIds.length || 3} Questions
+              {assessment.questionIds.length} Questions
             </div>
           </div>
 

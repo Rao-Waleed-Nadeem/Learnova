@@ -272,7 +272,7 @@ describe('AI Simplification Studio & Visual Diagram Suite (e2e-testing-patterns)
       assert.ok(html.includes('Send message to AGY tutor'), 'Send message button should have accessible aria-label');
     });
 
-    test('LessonWorkspacePage renders "Simplify with AI" studio navigation button', () => {
+    test('LessonWorkspacePage hides "Simplify with AI" studio navigation button', () => {
       const html = renderToString(
         <ThemeProvider>
           <LessonWorkspacePage
@@ -290,7 +290,7 @@ describe('AI Simplification Studio & Visual Diagram Suite (e2e-testing-patterns)
         </ThemeProvider>
       );
 
-      assert.ok(html.includes('Simplify with AI'), 'Should render Simplify with AI studio button');
+      assert.ok(!html.includes('Simplify with AI'), 'Should hide Simplify with AI studio button');
     });
   });
 

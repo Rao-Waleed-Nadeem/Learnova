@@ -3,7 +3,6 @@ import {
   LayoutDashboard,
   BookOpen,
   ListChecks,
-  Sparkles,
   ClipboardCheck,
   BarChart3,
   User,
@@ -91,46 +90,45 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
     setTheme(isDark ? 'light' : 'dark');
   };
 
-  const navItems = [
+  const navItems: Array<{
+    id: NavigationPage;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    activeMatches: string[];
+    badge?: string;
+  }> = [
     {
-      id: 'overview' as NavigationPage,
+      id: 'overview',
       label: 'Overview',
       icon: LayoutDashboard,
       activeMatches: ['overview'],
     },
     {
-      id: 'courses' as NavigationPage,
+      id: 'courses',
       label: 'Courses',
       icon: BookOpen,
       activeMatches: ['courses', 'course_overview', 'curriculum', 'prerequisites', 'resources'],
     },
     {
-      id: 'questions' as NavigationPage,
+      id: 'questions',
       label: 'Question Bank',
       icon: ListChecks,
       activeMatches: ['questions', 'question_editor'],
     },
     {
-      id: 'ai_review' as NavigationPage,
-      label: 'AI Review',
-      icon: Sparkles,
-      activeMatches: ['ai_review'],
-      badge: 'Review',
-    },
-    {
-      id: 'assessments' as NavigationPage,
+      id: 'assessments',
       label: 'Assessments',
       icon: ClipboardCheck,
       activeMatches: ['assessments', 'assessment_editor'],
     },
     {
-      id: 'analytics' as NavigationPage,
+      id: 'analytics',
       label: 'Analytics',
       icon: BarChart3,
       activeMatches: ['analytics'],
     },
     {
-      id: 'profile' as NavigationPage,
+      id: 'profile',
       label: 'Profile',
       icon: User,
       activeMatches: ['profile'],
@@ -382,16 +380,6 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => onNavigate('ai_review')}
-              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition text-xs font-bold cursor-pointer"
-              title="Open AI Candidate Review Queue"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              <span>AI Governance</span>
-            </button>
-
             {/* Utility Capsule Dock */}
             <div className="command-dock">
               {/* Notifications Popover Toggle */}
@@ -414,13 +402,9 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
                   <div className="absolute right-0 mt-2 w-72 bg-white dark:bg-[#181C24] border border-[#D9DEE7] dark:border-[#2D3545] rounded-2xl shadow-xl p-3 z-50 text-xs">
                     <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100 dark:border-gray-800 font-bold text-gray-900 dark:text-white">
                       <span>Notifications</span>
-                      <span className="text-[10px] text-indigo-600 font-medium">2 updates</span>
+                      <span className="text-[10px] text-indigo-600 font-medium">1 update</span>
                     </div>
                     <div className="space-y-1.5">
-                      <div className="p-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/50">
-                        <p className="font-semibold text-amber-900 dark:text-amber-200">AI Review Queue</p>
-                        <p className="text-[11px] text-gray-600 dark:text-gray-300">Quarantined AI candidates ready for review</p>
-                      </div>
                       <div className="p-2 rounded-lg bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700">
                         <p className="font-semibold text-gray-800 dark:text-gray-200">Cohort Analytics</p>
                         <p className="text-[11px] text-gray-600 dark:text-gray-300">Updated BKT mastery metrics available</p>
@@ -507,17 +491,6 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
                     >
                       <User className="w-3.5 h-3.5 text-gray-500" />
                       <span>Profile & Settings</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowProfileMenu(false);
-                        onNavigate('ai_review');
-                      }}
-                      className="w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2 cursor-pointer"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                      <span>AI Review Queue</span>
                     </button>
                     {onSignOut && (
                       <button

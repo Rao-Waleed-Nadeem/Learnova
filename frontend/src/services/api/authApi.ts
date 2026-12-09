@@ -114,6 +114,7 @@ class AuthApiClient {
   private accessToken: string | null = null;
   private persistenceMode: 'local' | 'session' = 'local';
   private refreshPromise: Promise<string> | null = null;
+  private sessionEpoch = 0;
   private suppressExpiryNotify = false;
   private expiryListeners: Set<(reason?: string) => void> = new Set();
 
@@ -165,6 +166,7 @@ class AuthApiClient {
   }
 
   public setAccessToken(token: string | null): void {
+    this.sessionEpoch += 1;
     this.accessToken = token;
     const active = this.getActiveStorage();
     const inactive = this.getInactiveStorage();
@@ -222,6 +224,8 @@ class AuthApiClient {
   }
 
   public clearSession(): void {
+    this.sessionEpoch += 1;
+    this.refreshPromise = null;
     this.accessToken = null;
     for (const store of [getLocalStorage(), getSessionStorage()]) {
       if (!store) continue;
@@ -272,6 +276,8 @@ class AuthApiClient {
     const url = `${API_BASE}${path}`;
     const headers = new Headers(options.headers || {});
     const activeToken = this.getAccessToken();
+    const hadAuthToken = Boolean(activeToken || headers.has('Authorization'));
+    const requestEpoch = this.sessionEpoch;
 
     if (activeToken && !headers.has('Authorization')) {
       headers.set('Authorization', `Bearer ${activeToken}`);
@@ -289,36 +295,51 @@ class AuthApiClient {
 
     let response = await fetch(url, config);
 
-    // Silent refresh on 401 if access token expired, except for auth endpoints
+    // Silent refresh on 401 if an authenticated access token expired, except for auth endpoints
     if (
       response.status === 401 &&
+      hadAuthToken &&
       !path.includes('/auth/login') &&
       !path.includes('/auth/refresh') &&
       !path.includes('/auth/register') &&
       !path.includes('/auth/logout') &&
       !path.includes('/auth/google')
     ) {
-      if (!this.refreshPromise) {
-        this.refreshPromise = this.refresh()
-          .then((refreshRes) => {
-            this.setAccessToken(refreshRes.access_token);
-            return refreshRes.access_token;
-          })
-          .catch((err) => {
-            this.clearSession();
-            if (!this.suppressExpiryNotify) {
-              this.notifySessionExpired('Your session has expired. Please sign in again.');
-            }
-            throw err;
-          })
-          .finally(() => {
-            this.refreshPromise = null;
-          });
-      }
+      if (this.sessionEpoch !== requestEpoch) {
+        const latestToken = this.getAccessToken();
+        if (latestToken) {
+          headers.set('Authorization', `Bearer ${latestToken}`);
+          response = await fetch(url, { ...config, headers });
+        }
+      } else {
+        if (!this.refreshPromise) {
+          const refreshStartEpoch = this.sessionEpoch;
+          this.refreshPromise = this.refresh()
+            .then((refreshRes) => {
+              this.refreshPromise = null;
+              if (this.sessionEpoch === refreshStartEpoch) {
+                this.setAccessToken(refreshRes.access_token);
+                return refreshRes.access_token;
+              }
+              return this.getAccessToken() || refreshRes.access_token;
+            })
+            .catch((err) => {
+              this.refreshPromise = null;
+              if (this.sessionEpoch === refreshStartEpoch) {
+                this.clearSession();
+                if (!this.suppressExpiryNotify) {
+                  this.notifySessionExpired('Your session has expired. Please sign in again.');
+                }
+              }
+              throw err;
+            });
+        }
 
-      const newToken = await this.refreshPromise;
-      headers.set('Authorization', `Bearer ${newToken}`);
-      response = await fetch(url, { ...config, headers });
+        const pendingRefresh = this.refreshPromise;
+        const newToken = await pendingRefresh;
+        headers.set('Authorization', `Bearer ${newToken}`);
+        response = await fetch(url, { ...config, headers });
+      }
     }
 
     if (!response.ok) {
@@ -351,6 +372,7 @@ class AuthApiClient {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    this.refreshPromise = null;
     this.setAccessToken(data.access_token);
     if (data.user) {
       this.setStoredUser(data.user);
@@ -363,6 +385,7 @@ class AuthApiClient {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    this.refreshPromise = null;
     this.setAccessToken(data.access_token);
     if (data.user) {
       this.setStoredUser(data.user);
@@ -375,6 +398,7 @@ class AuthApiClient {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    this.refreshPromise = null;
     this.setAccessToken(data.access_token);
     if (data.user) {
       this.setStoredUser(data.user);

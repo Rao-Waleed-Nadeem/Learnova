@@ -46,6 +46,7 @@ import {
   masteryApi,
   mapBackendMasteryToMasteryState,
 } from './services/api/masteryApi';
+import { assessmentApi } from './services/api/assessmentApi';
 import {
   teacherApi,
   mapBackendQuestionToQuestionData,
@@ -200,6 +201,10 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     return Boolean(authApi.getAccessToken() || authApi.getStoredUser());
   });
+  const isAuthenticatedRef = useRef<boolean>(isAuthenticated);
+  useEffect(() => {
+    isAuthenticatedRef.current = isAuthenticated;
+  }, [isAuthenticated]);
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
 
   // Portal Mode: parsed from URL, or persisted to localStorage to survive browser reloads
@@ -454,7 +459,12 @@ export default function App() {
       }
     }
     const id = `toast-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-    setToasts((prev) => [...prev, { id, type, message: cleanMessage }]);
+    setToasts((prev) => {
+      if (prev.some((t) => t.type === type && t.message === cleanMessage)) {
+        return prev;
+      }
+      return [...prev, { id, type, message: cleanMessage }];
+    });
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4500);
@@ -825,50 +835,48 @@ export default function App() {
     incorrectCount: number;
     masteryStatus: any;
     xpAwarded: number;
+    fromBackend?: boolean;
   }) => {
     const asm = assessments.find((a) => a.id === res.assessmentId);
     const crsId = asm?.courseId || courses[0]?.id || '';
     const topId = asm?.topicId || topics[0]?.id || '';
 
-    // Update mastery state
-    storage.saveMasteryState({
-      id: `ms-${topId}`,
-      studentId: currentStudent?.id || 'std-alex',
-      courseId: crsId,
-      topicId: topId,
-      scorePercent: res.scorePercent,
-      status: res.masteryStatus,
-      lastAssessedAt: new Date().toISOString(),
-    });
-    setMasteryStates(storage.getMasteryStates());
+    // Update local mastery cache
+    if (topId) {
+      storage.saveMasteryState({
+        id: `ms-${topId}`,
+        studentId: currentStudent?.id || 'std-alex',
+        courseId: crsId,
+        topicId: topId,
+        scorePercent: res.scorePercent,
+        status: res.masteryStatus,
+        lastAssessedAt: new Date().toISOString(),
+      });
+      setMasteryStates(storage.getMasteryStates());
+    }
 
-    // Award XP in backend database & local cache
-    storage.awardXP('diagnostic_completed', res.xpAwarded, `Completed diagnostic: ${asm?.title || 'Baseline assessment'}`, asm?.id);
+    if (!res.fromBackend) {
+      storage.awardXP('diagnostic_completed', res.xpAwarded, `Completed diagnostic: ${asm?.title || 'Baseline assessment'}`, asm?.id);
+    }
 
     try {
       if (authApi.getAccessToken()) {
-        const awardRes = await gamificationApi.awardXP({
-          event_type: 'diagnostic_completed',
-          xp_amount: res.xpAwarded,
-          description: `Completed diagnostic: ${asm?.title || 'Baseline assessment'}`,
-          related_id: asm?.id,
-        });
-        if (awardRes?.profile) {
-          const mapped = mapBackendProfileToProfile(awardRes.profile);
-          setGamificationProfile(mapped);
-          storage.saveGamificationProfile(mapped);
-        } else {
-          setGamificationProfile(storage.getGamificationProfile());
+        if (!res.fromBackend) {
+          const awardRes = await gamificationApi.awardXP({
+            event_type: 'diagnostic_completed',
+            xp_amount: res.xpAwarded,
+            description: `Completed diagnostic: ${asm?.title || 'Baseline assessment'}`,
+            related_id: asm?.id,
+          });
+          if (awardRes?.profile) {
+            const mapped = mapBackendProfileToProfile(awardRes.profile);
+            setGamificationProfile(mapped);
+            storage.saveGamificationProfile(mapped);
+          } else {
+            setGamificationProfile(storage.getGamificationProfile());
+          }
         }
-        const [updatedXp, updatedLeaderboard] = await Promise.all([
-          gamificationApi.getXPHistory().catch(() => null),
-          gamificationApi.getLeaderboard().catch(() => null),
-        ]);
-        if (updatedXp?.items) setXpEvents(updatedXp.items.map(mapBackendXPToXPEvent));
-        else setXpEvents(storage.getXPEvents());
-        const lbItems = updatedLeaderboard?.entries || updatedLeaderboard?.leaderboard;
-        if (lbItems) setLeaderboard(lbItems.map(mapBackendLeaderboardToLeaderboard));
-        else setLeaderboard(storage.getLeaderboard());
+        await refreshStudentCourseData();
       } else {
         setGamificationProfile(storage.getGamificationProfile());
         setXpEvents(storage.getXPEvents());
@@ -917,59 +925,54 @@ export default function App() {
     incorrectCount: number;
     masteryStatus: any;
     xpAwarded: number;
+    fromBackend?: boolean;
   }) => {
     const asm = assessments.find((a) => a.id === res.assessmentId);
     const crsId = asm?.courseId || courses[0]?.id || '';
     const topId = asm?.topicId || topics[0]?.id || '';
 
-    storage.saveMasteryState({
-      id: `ms-${topId}`,
-      studentId: currentStudent?.id || 'std-alex',
-      courseId: crsId,
-      topicId: topId,
-      scorePercent: res.scorePercent,
-      status: res.masteryStatus,
-      lastAssessedAt: new Date().toISOString(),
-    });
-    setMasteryStates(storage.getMasteryStates());
+    if (topId) {
+      storage.saveMasteryState({
+        id: `ms-${topId}`,
+        studentId: currentStudent?.id || 'std-alex',
+        courseId: crsId,
+        topicId: topId,
+        scorePercent: res.scorePercent,
+        status: res.masteryStatus,
+        lastAssessedAt: new Date().toISOString(),
+      });
+      setMasteryStates(storage.getMasteryStates());
+    }
 
-    storage.awardXP('practice_completed', res.xpAwarded, `Completed adaptive practice: ${asm?.title || 'Topic practice'}`, asm?.id);
-
-    // If score >= 85%, unlock Adaptive Ace badge!
     let awardedBadge: Badge | undefined;
-    if (res.scorePercent >= 85) {
-      awardedBadge = storage.unlockBadge('badge-adaptive-ace');
-      setBadges(storage.getBadges());
+    if (!res.fromBackend) {
+      storage.awardXP('practice_completed', res.xpAwarded, `Completed adaptive practice: ${asm?.title || 'Topic practice'}`, asm?.id);
+
+      // If score >= 85%, unlock Adaptive Ace badge!
+      if (res.scorePercent >= 85) {
+        awardedBadge = storage.unlockBadge('badge-adaptive-ace');
+        setBadges(storage.getBadges());
+      }
     }
 
     try {
       if (authApi.getAccessToken()) {
-        const awardRes = await gamificationApi.awardXP({
-          event_type: 'practice_completed',
-          xp_amount: res.xpAwarded,
-          description: `Completed adaptive practice: ${asm?.title || 'Topic practice'}`,
-          related_id: asm?.id,
-        });
-        if (awardRes?.profile) {
-          const mapped = mapBackendProfileToProfile(awardRes.profile);
-          setGamificationProfile(mapped);
-          storage.saveGamificationProfile(mapped);
-        } else {
-          setGamificationProfile(storage.getGamificationProfile());
+        if (!res.fromBackend) {
+          const awardRes = await gamificationApi.awardXP({
+            event_type: 'practice_completed',
+            xp_amount: res.xpAwarded,
+            description: `Completed adaptive practice: ${asm?.title || 'Topic practice'}`,
+            related_id: asm?.id,
+          });
+          if (awardRes?.profile) {
+            const mapped = mapBackendProfileToProfile(awardRes.profile);
+            setGamificationProfile(mapped);
+            storage.saveGamificationProfile(mapped);
+          } else {
+            setGamificationProfile(storage.getGamificationProfile());
+          }
         }
-        const [updatedXp, updatedBadges, updatedChallenges, updatedLeaderboard] = await Promise.all([
-          gamificationApi.getXPHistory().catch(() => null),
-          gamificationApi.getBadges().catch(() => null),
-          gamificationApi.getChallenges().catch(() => null),
-          gamificationApi.getLeaderboard().catch(() => null),
-        ]);
-        if (updatedXp?.items) setXpEvents(updatedXp.items.map(mapBackendXPToXPEvent));
-        else setXpEvents(storage.getXPEvents());
-        if (updatedBadges?.items) setBadges(updatedBadges.items.map(mapBackendBadgeToBadge));
-        if (updatedChallenges?.items) setChallenges(updatedChallenges.items.map(mapBackendChallengeToChallenge));
-        const lbItems = updatedLeaderboard?.entries || updatedLeaderboard?.leaderboard;
-        if (lbItems) setLeaderboard(lbItems.map(mapBackendLeaderboardToLeaderboard));
-        else setLeaderboard(storage.getLeaderboard());
+        await refreshStudentCourseData();
       } else {
         setGamificationProfile(storage.getGamificationProfile());
         setXpEvents(storage.getXPEvents());
@@ -1020,17 +1023,22 @@ export default function App() {
     masteryStatus: any;
     xpAwarded: number;
     isCourseCompleted: boolean;
+    fromBackend?: boolean;
   }) => {
     const asm = assessments.find((a) => a.id === res.assessmentId);
     const crsId = asm?.courseId || courses[0]?.id || '';
     const topId = asm?.topicId || topics[topics.length - 1]?.id || '';
 
-    storage.awardXP('exam_completed', res.xpAwarded, `Completed Final Examination: ${asm?.title || 'Course Final'}`, asm?.id);
+    if (!res.fromBackend) {
+      storage.awardXP('exam_completed', res.xpAwarded, `Completed Final Examination: ${asm?.title || 'Course Final'}`, asm?.id);
+    }
 
     let awardedBadge: Badge | undefined;
     if (res.isCourseCompleted) {
-      awardedBadge = storage.unlockBadge('badge-exam-scholar');
-      setBadges(storage.getBadges());
+      if (!res.fromBackend) {
+        awardedBadge = storage.unlockBadge('badge-exam-scholar');
+        setBadges(storage.getBadges());
+      }
       // Update enrollment as completed
       const enr = enrollments.find((e) => e.courseId === crsId);
       if (enr) {
@@ -1044,32 +1052,22 @@ export default function App() {
 
     try {
       if (authApi.getAccessToken()) {
-        const awardRes = await gamificationApi.awardXP({
-          event_type: 'exam_completed',
-          xp_amount: res.xpAwarded,
-          description: `Completed Final Examination: ${asm?.title || 'Course Final'}`,
-          related_id: asm?.id,
-        });
-        if (awardRes?.profile) {
-          const mapped = mapBackendProfileToProfile(awardRes.profile);
-          setGamificationProfile(mapped);
-          storage.saveGamificationProfile(mapped);
-        } else {
-          setGamificationProfile(storage.getGamificationProfile());
+        if (!res.fromBackend) {
+          const awardRes = await gamificationApi.awardXP({
+            event_type: 'exam_completed',
+            xp_amount: res.xpAwarded,
+            description: `Completed Final Examination: ${asm?.title || 'Course Final'}`,
+            related_id: asm?.id,
+          });
+          if (awardRes?.profile) {
+            const mapped = mapBackendProfileToProfile(awardRes.profile);
+            setGamificationProfile(mapped);
+            storage.saveGamificationProfile(mapped);
+          } else {
+            setGamificationProfile(storage.getGamificationProfile());
+          }
         }
-        const [updatedXp, updatedBadges, updatedChallenges, updatedLeaderboard] = await Promise.all([
-          gamificationApi.getXPHistory().catch(() => null),
-          gamificationApi.getBadges().catch(() => null),
-          gamificationApi.getChallenges().catch(() => null),
-          gamificationApi.getLeaderboard().catch(() => null),
-        ]);
-        if (updatedXp?.items) setXpEvents(updatedXp.items.map(mapBackendXPToXPEvent));
-        else setXpEvents(storage.getXPEvents());
-        if (updatedBadges?.items) setBadges(updatedBadges.items.map(mapBackendBadgeToBadge));
-        if (updatedChallenges?.items) setChallenges(updatedChallenges.items.map(mapBackendChallengeToChallenge));
-        const lbItems = updatedLeaderboard?.entries || updatedLeaderboard?.leaderboard;
-        if (lbItems) setLeaderboard(lbItems.map(mapBackendLeaderboardToLeaderboard));
-        else setLeaderboard(storage.getLeaderboard());
+        await refreshStudentCourseData();
       } else {
         setGamificationProfile(storage.getGamificationProfile());
         setXpEvents(storage.getXPEvents());
@@ -1173,6 +1171,26 @@ export default function App() {
             setMasteryStates(allMastery);
           }
         }
+      }
+
+      // Hydrate published assessments for all visible/enrolled student courses
+      const studentCourseIds = Array.from(
+        new Set([
+          ...(backendCourses || []).map((c) => c.id),
+          ...(backendEnrollments || []).map((e) => e.course_id),
+        ])
+      );
+      if (studentCourseIds.length > 0) {
+        const assessmentLists = await Promise.all(
+          studentCourseIds.map((cid) => assessmentApi.listAssessments(cid).catch(() => []))
+        );
+        const mappedAssessments = assessmentLists
+          .flat()
+          .filter(Boolean)
+          .map(mapBackendAssessmentToAssessment);
+        setAssessments(mappedAssessments);
+      } else {
+        setAssessments([]);
       }
 
       // Hydrate Gamification & Leaderboard in parallel
@@ -1412,6 +1430,8 @@ export default function App() {
           setCurrentUserAccount(null);
           setCurrentStudent(null);
           setCurrentAdmin(null);
+          setAssessments([]);
+          setQuestions([]);
           setIsAuthenticated(false);
           if (!isRootPath && initialRoute && initialRoute.portal !== 'public') {
             const guestTarget = initialRoute.page === 'register' ? 'register' : 'sign_in';
@@ -1426,6 +1446,8 @@ export default function App() {
         setCurrentUserAccount(null);
         setCurrentStudent(null);
         setCurrentAdmin(null);
+        setAssessments([]);
+        setQuestions([]);
         setIsAuthenticated(false);
         await refreshPublicData();
       } finally {
@@ -1500,14 +1522,20 @@ export default function App() {
   // Global session-expiry listener & cross-tab storage synchronization
   useEffect(() => {
     const unsubscribeExpiry = authApi.onSessionExpired((reason) => {
+      if (!currentUserRef.current && !isAuthenticatedRef.current) {
+        return;
+      }
+      currentUserRef.current = null;
+      isAuthenticatedRef.current = false;
       storage.clearSessionCredentials();
       setCurrentUserAccount(null);
       setCurrentStudent(null);
       setCurrentAdmin(null);
+      setAssessments([]);
+      setQuestions([]);
       setIsAuthenticated(false);
       applyResolvedRoute('student', 'sign_in', undefined, 'replace');
       notify('info', reason || 'Your session has expired. Please sign in again.');
-      refreshPublicData();
     });
 
     const handleStorageSync = (event: StorageEvent) => {
@@ -1517,6 +1545,8 @@ export default function App() {
         setCurrentUserAccount(null);
         setCurrentStudent(null);
         setCurrentAdmin(null);
+        setAssessments([]);
+        setQuestions([]);
         setIsAuthenticated(false);
         applyResolvedRoute('student', 'sign_in', undefined, 'replace');
         notify('info', 'Signed out in another tab.');
@@ -1542,8 +1572,11 @@ export default function App() {
   const handleAuthSuccess = (user: UserResponse, token: string) => {
     authApi.setAccessToken(token);
     authApi.setStoredUser(user);
+    currentUserRef.current = user;
+    isAuthenticatedRef.current = true;
     setCurrentUserAccount(user);
     setIsAuthenticated(true);
+    setToasts([]);
 
     const liveRoute =
       typeof window !== 'undefined'
@@ -1604,12 +1637,17 @@ export default function App() {
     } catch {
       // Ignore network errors during logout
     }
+    currentUserRef.current = null;
+    isAuthenticatedRef.current = false;
     storage.clearSessionCredentials();
     authApi.clearSession();
     setCurrentUserAccount(null);
     setCurrentStudent(null);
     setCurrentAdmin(null);
+    setAssessments([]);
+    setQuestions([]);
     setIsAuthenticated(false);
+    setToasts([]);
     applyResolvedRoute('student', 'sign_in', undefined, 'replace');
     notify('info', 'You have been signed out.');
     refreshPublicData();
@@ -1877,8 +1915,6 @@ export default function App() {
         gamificationProfile={gamificationProfile}
         toasts={toasts}
         onDismissToast={handleDismissToast}
-        onSwitchToPublic={() => handlePublicNavigate('landing')}
-        onOpenPublicPage={(page) => handlePublicNavigate(page)}
         onSignOut={handleStudentSignOut}
         breadcrumbs={getStudentBreadcrumbs()}
       >
@@ -2533,17 +2569,20 @@ export default function App() {
       if (authApi.getAccessToken()) {
         const existing = assessments.find((item) => item.id === a.id);
         if (existing && isUuid(a.id)) {
-          if (a.status === 'published' && existing.status !== 'published') {
-            await teacherApi.publishAssessment(a.id);
-          }
+          // Persist question composition and settings BEFORE running the publish quality gate
           await teacherApi.updateAssessment(a.id, {
             title: a.title,
             topic_id: a.topicId || null,
+            type: a.type as any,
             instructions: a.instructions,
             time_limit_minutes: a.timeLimitMinutes,
+            max_attempts: a.maxAttempts,
             passing_score_percent: a.passingScorePercent,
             questions: a.questionIds.map((qid, idx) => ({ question_id: qid, order: idx + 1 })),
           });
+          if (a.status === 'published' && existing.status !== 'published') {
+            await teacherApi.publishAssessment(a.id);
+          }
         } else {
           const created = await teacherApi.createAssessment({
             course_id: a.courseId,
@@ -2552,6 +2591,7 @@ export default function App() {
             type: a.type as any,
             instructions: a.instructions,
             time_limit_minutes: a.timeLimitMinutes,
+            max_attempts: a.maxAttempts,
             passing_score_percent: a.passingScorePercent,
             questions: a.questionIds.map((qid, idx) => ({ question_id: qid, order: idx + 1 })),
           });

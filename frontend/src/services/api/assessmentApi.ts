@@ -3,8 +3,66 @@
  * Communicates with backend endpoints (/api/v1/assessments/*, /api/v1/attempts/*).
  */
 
-import { authApi } from './authApi';
-import { StudentAssessmentResult, QuestionData } from '../../types';
+import { authApi } from './authApi.ts';
+import type { QuestionData } from '../../types/index.ts';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(val?: string | null): boolean {
+  return Boolean(val && UUID_REGEX.test(val));
+}
+
+export function mapBackendAttemptQuestionToQuestionData(
+  sq: Record<string, any>,
+  courseId: string,
+  topicId = ''
+): QuestionData {
+  const payload = sq.payload || {};
+  const qType = sq.type || 'multiple_choice';
+  const nowIso = new Date().toISOString();
+
+  const options =
+    qType === 'multiple_choice' && Array.isArray(payload.options)
+      ? payload.options.map((opt: any) => ({
+          id: String(opt.id),
+          text: String(opt.text || ''),
+          isCorrect: false,
+        }))
+      : undefined;
+
+  const matchingLeftItems =
+    qType === 'matching' && Array.isArray(payload.left_items)
+      ? payload.left_items.map((item: any) => ({
+          id: String(item.id),
+          text: String(item.text || ''),
+        }))
+      : undefined;
+
+  const matchingRightOptions =
+    qType === 'matching' && Array.isArray(payload.right_items)
+      ? payload.right_items
+          .map((item: any) => String(item.text || ''))
+          .sort((a: string, b: string) => a.localeCompare(b))
+      : undefined;
+
+  return {
+    id: String(sq.id),
+    courseId: sq.course_id ? String(sq.course_id) : courseId,
+    topicId: sq.topic_id ? String(sq.topic_id) : topicId,
+    type: qType,
+    prompt: String(sq.prompt || ''),
+    difficulty: sq.difficulty || 'medium',
+    points: Number(sq.points) || 1,
+    status: 'approved',
+    options,
+    isMultipleCorrectAllowed:
+      qType === 'multiple_choice' ? Boolean(payload.is_multiple_correct_allowed) : undefined,
+    matchingLeftItems,
+    matchingRightOptions,
+    createdAt: sq.created_at || nowIso,
+    updatedAt: sq.updated_at || nowIso,
+  };
+}
 
 export interface BackendAttemptResponseItem {
   id: string;
@@ -27,7 +85,7 @@ export interface BackendAssessmentAttemptResponse {
   student_id: string;
   enrollment_id: string;
   attempt_number: number;
-  status: 'in_progress' | 'submitted' | 'expired';
+  status: 'in_progress' | 'submitted' | 'graded' | 'pending_manual_review' | 'expired';
   started_at: string;
   deadline_at?: string | null;
   current_difficulty?: 'easy' | 'medium' | 'hard' | null;
@@ -43,7 +101,7 @@ export interface BackendAssessmentResultResponse {
   student_id: string;
   enrollment_id: string;
   attempt_number: number;
-  status: 'in_progress' | 'submitted' | 'expired';
+  status: 'in_progress' | 'submitted' | 'graded' | 'pending_manual_review' | 'expired';
   started_at: string;
   submitted_at?: string | null;
   completed_at?: string | null;

@@ -99,6 +99,8 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
         { value: 'diagnostic', label: 'Diagnostic' },
         { value: 'formative', label: 'Formative' },
         { value: 'summative', label: 'Summative' },
+        { value: 'adaptive', label: 'Adaptive' },
+        { value: 'final', label: 'Final' },
       ],
     },
     {

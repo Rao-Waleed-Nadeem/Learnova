@@ -33,6 +33,16 @@ class CourseService:
     """Domain service managing course discovery, authorization scoping, and publication gates."""
 
     @staticmethod
+    def _resolve_creator_name(course: Course) -> Optional[str]:
+        """Resolve course creator display name, falling back to first assigned teacher if creator is unset."""
+        if course.creator and course.creator.full_name:
+            return course.creator.full_name
+        for assignment in course.teacher_assignments or []:
+            if assignment.teacher and assignment.teacher.full_name:
+                return assignment.teacher.full_name
+        return None
+
+    @staticmethod
     def list_courses(
         db: Session,
         current_user: Optional[User] = None,
@@ -41,7 +51,10 @@ class CourseService:
         scope: Optional[str] = None,
     ) -> List[CourseResponse]:
         """List courses according to the caller's role, authorization boundaries, and optional scope."""
-        stmt = select(Course)
+        stmt = select(Course).options(
+            joinedload(Course.creator),
+            selectinload(Course.teacher_assignments).joinedload(CourseTeacher.teacher),
+        )
 
         if scope == "catalog" or current_user is None or current_user.role.name == "student":
             # Public / student catalog exploration: only published courses
@@ -60,7 +73,7 @@ class CourseService:
         # Administrators see all courses (no extra filter)
 
         stmt = stmt.order_by(Course.created_at.desc()).offset(skip).limit(limit)
-        courses = db.execute(stmt).scalars().all()
+        courses = db.execute(stmt).unique().scalars().all()
 
         results: List[CourseResponse] = []
         for course in courses:
@@ -73,7 +86,7 @@ class CourseService:
                 .where(Topic.course_id == course.id)
             ) or 0
 
-            creator_name = course.creator.full_name if course.creator else None
+            creator_name = CourseService._resolve_creator_name(course)
 
             results.append(
                 CourseResponse(
@@ -222,7 +235,7 @@ class CourseService:
                 )
             )
 
-        creator_name = course.creator.full_name if course.creator else None
+        creator_name = CourseService._resolve_creator_name(course)
 
         return CourseDetailResponse(
             id=course.id,
@@ -343,7 +356,7 @@ class CourseService:
             description=course.description,
             status=course.status,
             creator_id=course.creator_id,
-            creator_name=course.creator.full_name if course.creator else None,
+            creator_name=CourseService._resolve_creator_name(course),
             topics_count=topics_count,
             lessons_count=lessons_count,
             created_at=course.created_at,
@@ -402,7 +415,7 @@ class CourseService:
             description=course.description,
             status=course.status,
             creator_id=course.creator_id,
-            creator_name=course.creator.full_name if course.creator else None,
+            creator_name=CourseService._resolve_creator_name(course),
             topics_count=topics_count,
             lessons_count=lessons_count,
             created_at=course.created_at,
@@ -449,7 +462,7 @@ class CourseService:
             description=course.description,
             status=course.status,
             creator_id=course.creator_id,
-            creator_name=course.creator.full_name if course.creator else None,
+            creator_name=CourseService._resolve_creator_name(course),
             topics_count=topics_count,
             lessons_count=lessons_count,
             created_at=course.created_at,
@@ -558,7 +571,7 @@ class CourseService:
             description=course.description,
             status=course.status,
             creator_id=course.creator_id,
-            creator_name=course.creator.full_name if course.creator else None,
+            creator_name=CourseService._resolve_creator_name(course),
             topics_count=len(topics),
             lessons_count=total_lessons,
             created_at=course.created_at,

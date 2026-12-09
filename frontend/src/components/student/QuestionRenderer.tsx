@@ -41,10 +41,27 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
 
       {/* Answer Controls by QuestionType */}
       {question.type === 'multiple_choice' && (
-        <div className="space-y-3" role="radiogroup" aria-label="Multiple choice options">
+        <div
+          className="space-y-3"
+          role={question.isMultipleCorrectAllowed ? 'group' : 'radiogroup'}
+          aria-label="Multiple choice options"
+        >
           {(question.options || []).map((opt, idx) => {
-            const isSelected = answer === opt.id;
+            const isMulti = Boolean(question.isMultipleCorrectAllowed);
+            const selectedArr = Array.isArray(answer) ? answer : [];
+            const isSelected = isMulti ? selectedArr.includes(opt.id) : answer === opt.id;
             const letter = String.fromCharCode(65 + idx);
+            const handleSelectOption = () => {
+              if (disabled) return;
+              if (isMulti) {
+                const next = isSelected
+                  ? selectedArr.filter((id: string) => id !== opt.id)
+                  : [...selectedArr, opt.id];
+                onChangeAnswer(next);
+              } else {
+                onChangeAnswer(opt.id);
+              }
+            };
             return (
               <label
                 key={opt.id}
@@ -57,11 +74,11 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                 }`}
               >
                 <input
-                  type="radio"
+                  type={isMulti ? 'checkbox' : 'radio'}
                   name={`question-${question.id}`}
                   value={opt.id}
                   checked={isSelected}
-                  onChange={() => !disabled && onChangeAnswer(opt.id)}
+                  onChange={handleSelectOption}
                   disabled={disabled}
                   className="sr-only"
                 />
@@ -138,48 +155,57 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
         </div>
       )}
 
-      {question.type === 'matching' && (
-        <div className="space-y-4">
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            Match each concept on the left with the corresponding definition:
-          </p>
-          <div className="space-y-3">
-            {(question.matchingPairs || []).map((pair) => {
-              const currentVal = (answer && answer[pair.id]) || '';
-              // Gather available options for the right side
-              const options = (question.matchingPairs || []).map((p) => p.right);
-              return (
-                <div
-                  key={pair.id}
-                  className="p-3.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#181C24] flex flex-col md:flex-row md:items-center justify-between gap-3"
-                >
-                  <div className="font-semibold text-gray-800 dark:text-gray-200 text-sm md:w-1/3">
-                    {pair.left}
+      {question.type === 'matching' && (() => {
+        const leftItems =
+          question.matchingLeftItems && question.matchingLeftItems.length > 0
+            ? question.matchingLeftItems
+            : (question.matchingPairs || []).map((p) => ({ id: p.id, text: p.left }));
+        const rightOptions =
+          question.matchingRightOptions && question.matchingRightOptions.length > 0
+            ? question.matchingRightOptions
+            : (question.matchingPairs || []).map((p) => p.right);
+
+        return (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              Match each concept on the left with the corresponding definition:
+            </p>
+            <div className="space-y-3">
+              {leftItems.map((leftItem) => {
+                const currentVal = (answer && answer[leftItem.id]) || '';
+                return (
+                  <div
+                    key={leftItem.id}
+                    className="p-3.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#181C24] flex flex-col md:flex-row md:items-center justify-between gap-3"
+                  >
+                    <div className="font-semibold text-gray-800 dark:text-gray-200 text-sm md:w-1/3">
+                      {leftItem.text}
+                    </div>
+                    <div className="md:w-2/3">
+                      <select
+                        value={currentVal}
+                        disabled={disabled}
+                        onChange={(e) => {
+                          const updated = { ...(answer || {}), [leftItem.id]: e.target.value };
+                          onChangeAnswer(updated);
+                        }}
+                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-sm text-gray-800 dark:text-gray-200 outline-none focus:ring-2 focus:ring-indigo-500"
+                      >
+                        <option value="">-- Select matching definition --</option>
+                        {rightOptions.map((opt, oIdx) => (
+                          <option key={oIdx} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
-                  <div className="md:w-2/3">
-                    <select
-                      value={currentVal}
-                      disabled={disabled}
-                      onChange={(e) => {
-                        const updated = { ...(answer || {}), [pair.id]: e.target.value };
-                        onChangeAnswer(updated);
-                      }}
-                      className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-sm text-gray-800 dark:text-gray-200 outline-none focus:ring-2 focus:ring-indigo-500"
-                    >
-                      <option value="">-- Select matching definition --</option>
-                      {options.map((opt, oIdx) => (
-                        <option key={oIdx} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {question.type === 'short_answer' && (
         <div className="space-y-3">

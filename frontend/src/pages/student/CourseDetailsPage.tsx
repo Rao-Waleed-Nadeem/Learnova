@@ -9,6 +9,7 @@ import {
   Sparkles,
   ArrowRight,
   ShieldCheck,
+  User,
 } from 'lucide-react';
 import { StudentNavigationPage } from '../../components/student/StudentLayout';
 
@@ -99,6 +100,12 @@ export const CourseDetailsPage: React.FC<CourseDetailsPageProps> = ({
             </p>
 
             <div className="flex flex-wrap items-center gap-4 pt-2 text-xs text-gray-500 dark:text-gray-400">
+              {course.creatorName && (
+                <span className="flex items-center gap-1.5 font-medium text-gray-700 dark:text-gray-300">
+                  <User className="w-4 h-4 text-indigo-600" />
+                  <span>Instructor: {course.creatorName}</span>
+                </span>
+              )}
               <span className="flex items-center gap-1.5 font-medium">
                 <BookOpen className="w-4 h-4 text-indigo-600" />
                 <span>{courseTopics.length} Comprehensive Topics</span>

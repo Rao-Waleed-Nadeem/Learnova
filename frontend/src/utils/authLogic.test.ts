@@ -262,4 +262,95 @@ describe('Authentication & Session Persistence', () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  test('authApi.request does not trigger refresh or session expiry when no token was present', async () => {
+    const originalFetch = globalThis.fetch;
+    let refreshCalled = false;
+    let expiredFired = false;
+    authApi.clearSession();
+    const unsubscribe = authApi.onSessionExpired(() => {
+      expiredFired = true;
+    });
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/auth/refresh')) {
+        refreshCalled = true;
+      }
+      return new Response(JSON.stringify({ detail: 'Authentication required' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    try {
+      await assert.rejects(() => authApi.request('/gamification/leaderboard'));
+      assert.equal(refreshCalled, false, 'Unauthenticated 401 should not trigger /auth/refresh');
+      assert.equal(expiredFired, false, 'Unauthenticated 401 should not notify session expiry');
+    } finally {
+      unsubscribe();
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test('stale in-flight refresh failure after login does not clear the fresh token or notify expiry', async () => {
+    const originalFetch = globalThis.fetch;
+    let expiredFired = false;
+    const unsubscribe = authApi.onSessionExpired(() => {
+      expiredFired = true;
+    });
+    authApi.setAccessToken('old-expired-token');
+
+    let rejectRefresh!: () => void;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/auth/refresh')) {
+        await new Promise<void>((_resolve, reject) => {
+          rejectRefresh = () => reject(new Error('Refresh failed'));
+        });
+      }
+      if (url.endsWith('/auth/login')) {
+        return new Response(
+          JSON.stringify({
+            access_token: 'fresh-login-token',
+            token_type: 'bearer',
+            user: {
+              id: 'usr-1',
+              email: 'has@gmail.com',
+              full_name: 'haseeb',
+              role: 'student',
+              is_active: true,
+              created_at: '2026-12-01T00:00:00Z',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ detail: 'Unauthorized' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    try {
+      const staleReq = authApi.request('/courses').catch(() => 'stale-failed');
+      // Wait a microtask so staleReq enters /auth/refresh
+      await new Promise((r) => setTimeout(r, 10));
+
+      // User completes login while stale refresh is still pending
+      await authApi.login({ email: 'has@gmail.com', password: 'secret' });
+      assert.equal(authApi.getAccessToken(), 'fresh-login-token');
+
+      // Now stale refresh rejects
+      rejectRefresh();
+      await staleReq;
+
+      assert.equal(authApi.getAccessToken(), 'fresh-login-token', 'Fresh login token must remain intact');
+      assert.equal(expiredFired, false, 'Stale refresh failure must not fire session expiry after fresh login');
+    } finally {
+      unsubscribe();
+      authApi.clearSession();
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

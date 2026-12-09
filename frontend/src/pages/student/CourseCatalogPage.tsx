@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Course, Topic, Enrollment } from '../../types';
-import { Search, BookOpen, CheckCircle, ArrowRight, X } from 'lucide-react';
+import { Search, BookOpen, CheckCircle, ArrowRight, X, User } from 'lucide-react';
 import { StudentNavigationPage } from '../../components/student/StudentLayout';
 
 interface CourseCatalogPageProps {
@@ -31,7 +31,8 @@ export const CourseCatalogPage: React.FC<CourseCatalogPageProps> = ({
       const q = searchQuery.toLowerCase();
       const matchTitle = course.title.toLowerCase().includes(q);
       const matchDesc = course.description.toLowerCase().includes(q);
-      return matchTitle || matchDesc;
+      const matchCreator = (course.creatorName || '').toLowerCase().includes(q);
+      return matchTitle || matchDesc || matchCreator;
     }
     return true;
   });
@@ -59,7 +60,7 @@ export const CourseCatalogPage: React.FC<CourseCatalogPageProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by course title or keyword..."
+            placeholder="Search by course title, instructor, or keyword..."
             className="block w-full pl-10 pr-9 py-2.5 text-sm rounded-xl border border-gray-200/90 dark:border-gray-800/90 bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs"
           />
           {searchQuery && (
@@ -146,6 +147,11 @@ export const CourseCatalogPage: React.FC<CourseCatalogPageProps> = ({
                   <h3 className="text-lg font-bold text-gray-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition leading-snug">
                     {course.title}
                   </h3>
+
+                  <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-gray-600 dark:text-gray-400">
+                    <User className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    <span className="truncate">Created by {course.creatorName || 'Learnova Faculty'}</span>
+                  </p>
 
                   <p className="mt-2 text-xs sm:text-sm text-gray-600 dark:text-gray-400 line-clamp-3 leading-relaxed">
                     {course.description}

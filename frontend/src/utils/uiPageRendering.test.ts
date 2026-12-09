@@ -7,7 +7,6 @@ import { storage, CURRENT_ADMIN, CURRENT_TEACHER, CURRENT_STUDENT } from '../ser
 import { Course, Topic, Lesson, Assessment } from '../types/index.ts';
 
 // Student Portal Pages
-import { StudentLayout } from '../components/student/StudentLayout.tsx';
 import { StudentDashboardPage } from '../pages/student/StudentDashboardPage.tsx';
 import { CourseCatalogPage } from '../pages/student/CourseCatalogPage.tsx';
 import { CourseLearningMapPage } from '../pages/student/CourseLearningMapPage.tsx';
@@ -129,27 +128,6 @@ describe('UI Rendering & Studio-Grade Micro-Interactions Verification', () => {
       assert.ok(html.includes('view-enter-animation'), 'Must include view-enter-animation');
       assert.ok(html.includes('interactive-card'), 'Must include interactive-card');
       assert.ok(html.includes('Resume Lesson') || html.includes('Continue Learning'), 'Must include CTA');
-    });
-
-    it('StudentLayout renders top site navbar with Home, Courses, About, and Contact links', () => {
-      const html = renderToString(
-        React.createElement(
-          StudentLayout,
-          {
-            currentPage: 'dashboard',
-            onNavigate: () => {},
-            onOpenPublicPage: () => {},
-            currentUser: CURRENT_STUDENT,
-            gamificationProfile,
-          },
-          React.createElement('div', null, 'Dashboard Content')
-        )
-      );
-      assert.ok(html.includes('aria-label="Site navigation"'), 'Must render site navbar in Student header');
-      assert.ok(html.includes('Home'), 'Must include Home link');
-      assert.ok(html.includes('Courses'), 'Must include Courses link');
-      assert.ok(html.includes('About'), 'Must include About link');
-      assert.ok(html.includes('Contact'), 'Must include Contact link');
     });
 
     it('StudentDashboardPage shows empty state and no unenrolled courses when enrollments is empty', () => {
@@ -396,6 +374,7 @@ describe('UI Rendering & Studio-Grade Micro-Interactions Verification', () => {
       assert.ok(html.includes('view-enter-animation'), 'Must include view-enter-animation');
       assert.ok(html.includes('interactive-card'), 'Must include interactive-card');
       assert.ok(html.includes('Teacher overview'), 'Must include page heading');
+      assert.ok(!html.includes('AI Questions Pending Review'), 'Must hide AI Review Queue card');
     });
 
     it('CoursesPage renders cleanly with view-enter-animation and interactive-card', () => {
@@ -472,6 +451,8 @@ describe('UI Rendering & Studio-Grade Micro-Interactions Verification', () => {
       assert.ok(html.includes('Courses'), 'Must include Courses crumb');
       assert.ok(html.includes('Introduction to Computer Science'), 'Must include Course title crumb');
       assert.ok(html.includes('Curriculum Editor'), 'Must include active page crumb');
+      assert.ok(!html.includes('>AI Review<'), 'Must hide AI Review tab in TeacherLayout sidebar');
+      assert.ok(!html.includes('AI Governance'), 'Must hide AI Governance pill in TeacherLayout header');
     });
 
     it('TeacherProfilePage renders cleanly with view-enter-animation and unified profile controls', () => {

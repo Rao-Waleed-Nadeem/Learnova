@@ -18,7 +18,8 @@ import {
   ShieldCheck,
   ArrowUpRight,
   Menu,
-  X
+  X,
+  User,
 } from 'lucide-react';
 
 import { DalaParticleBrain } from '../../components/public/DalaParticleBrain';
@@ -205,7 +206,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       return course.title.toLowerCase().includes(q) ||
-        (course.description && course.description.toLowerCase().includes(q));
+        (course.description && course.description.toLowerCase().includes(q)) ||
+        (course.creatorName && course.creatorName.toLowerCase().includes(q));
     }
     return true;
   });
@@ -850,6 +852,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     >
                       {course.title}
                     </h3>
+
+                    <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-cyan-300/90">
+                      <User className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      <span className="truncate">Instructor: {course.creatorName || 'Learnova Faculty'}</span>
+                    </p>
 
                     <p className="mt-2.5 text-xs text-[#94A3B8] line-clamp-3 leading-relaxed">
                       {course.description || 'Comprehensive curriculum covering foundational theory, guided practice modules, and real-world project mastery.'}

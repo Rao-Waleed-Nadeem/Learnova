@@ -1,7 +1,7 @@
 """Assessment domain service managing assessment authoring, question composition, and publication quality gates."""
 
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import List, Optional, Union
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -266,9 +266,10 @@ class AssessmentService:
         topic_id: Optional[UUID] = None,
         type: Optional[str] = None,
         status_filter: Optional[str] = None,
-    ) -> List[AssessmentResponse]:
+    ) -> List[Union[AssessmentResponse, AssessmentStudentResponse]]:
         """List assessments for a course scoped by caller authority."""
-        if actor.role.name == "student":
+        is_student = actor.role.name == "student"
+        if is_student:
             # Students can only list published assessments
             stmt = select(Assessment).where(
                 Assessment.course_id == course_id,
@@ -288,6 +289,8 @@ class AssessmentService:
         stmt = stmt.order_by(Assessment.created_at.desc())
         assessments = db.execute(stmt).scalars().all()
 
+        if is_student:
+            return [AssessmentService.build_student_response(a) for a in assessments]
         return [AssessmentService.build_response(a) for a in assessments]
 
     @staticmethod

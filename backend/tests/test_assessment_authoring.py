@@ -298,3 +298,85 @@ def test_student_assessment_projection_secrecy(client_with_db: TestClient, seed_
         if "options" in q["payload"]:
             for opt in q["payload"]["options"]:
                 assert "is_correct" not in opt
+
+
+def test_student_list_assessments_secrecy_and_published_filter(client_with_db: TestClient, seed_assessment_context):
+    """Student listing assessments receives only published assessments with answer keys strictly stripped."""
+    ctx = seed_assessment_context
+    teacher = ctx["teacher"]
+    student = ctx["student"]
+    course_a = ctx["course_a"]
+    topic_a = ctx["topic_a"]
+    q1 = ctx["q1"]
+    q2 = ctx["q2"]
+    t_hdr = auth_header(teacher)
+
+    # 1. Draft assessment (must NOT be returned to student)
+    client_with_db.post(
+        "/api/v1/assessments",
+        json={
+            "course_id": str(course_a.id),
+            "title": "Hidden Draft Quiz",
+            "type": "formative",
+            "questions": [{"question_id": str(q1.id), "points": 2}],
+        },
+        headers=t_hdr,
+    )
+
+    # 2. Published course-wide summative assessment (topic_id=None)
+    res_cw = client_with_db.post(
+        "/api/v1/assessments",
+        json={
+            "course_id": str(course_a.id),
+            "topic_id": None,
+            "title": "Course-Wide Summative",
+            "type": "summative",
+            "questions": [
+                {"question_id": str(q1.id), "points": 2},
+                {"question_id": str(q2.id), "points": 3},
+            ],
+        },
+        headers=t_hdr,
+    )
+    assert res_cw.status_code == 201
+    pub_cw = client_with_db.post(f"/api/v1/assessments/{res_cw.json()['id']}/publish", headers=t_hdr)
+    assert pub_cw.status_code == 200
+
+    # 3. Published topic-scoped formative assessment
+    res_top = client_with_db.post(
+        "/api/v1/assessments",
+        json={
+            "course_id": str(course_a.id),
+            "topic_id": str(topic_a.id),
+            "title": "Topic Formative Quiz",
+            "type": "formative",
+            "questions": [{"question_id": str(q2.id), "points": 3}],
+        },
+        headers=t_hdr,
+    )
+    assert res_top.status_code == 201
+    pub_top = client_with_db.post(f"/api/v1/assessments/{res_top.json()['id']}/publish", headers=t_hdr)
+    assert pub_top.status_code == 200
+
+    # Student lists assessments for course_a
+    s_hdr = auth_header(student)
+    res_list = client_with_db.get(f"/api/v1/assessments?course_id={course_a.id}", headers=s_hdr)
+    assert res_list.status_code == 200
+    items = res_list.json()
+    assert len(items) == 2
+    titles = {item["title"] for item in items}
+    assert titles == {"Course-Wide Summative", "Topic Formative Quiz"}
+
+    for item in items:
+        assert item["status"] == "published"
+        assert "updated_at" not in item
+        for q_item in item["questions"]:
+            q = q_item["question"]
+            assert "answer_key" not in q
+            assert "correct_option_ids" not in q
+            assert "correct_bool" not in q
+            assert "accepted_answers" not in q
+            assert "expected_rubric" not in q
+            if "options" in q.get("payload", {}):
+                for opt in q["payload"]["options"]:
+                    assert "is_correct" not in opt

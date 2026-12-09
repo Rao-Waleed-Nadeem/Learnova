@@ -291,17 +291,6 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({
         primaryAction={
           <div className="flex flex-wrap items-center gap-2">
             <Button
-              variant="outline"
-              leftIcon={<Sparkles className="w-4 h-4 text-[#3156D3]" />}
-              onClick={() => {
-                const navParams: Record<string, string> = { courseId: selectedCourseId };
-                if (selectedTopicId !== 'all') navParams.topicId = selectedTopicId;
-                onNavigate('ai_review', navParams);
-              }}
-            >
-              Generate with AI
-            </Button>
-            <Button
               variant="primary"
               leftIcon={<Plus className="w-4 h-4" />}
               onClick={() => {
@@ -572,19 +561,6 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({
 
                   <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                     <Button
-                      variant="ghost"
-                      size="sm"
-                      leftIcon={<Sparkles className="w-3.5 h-3.5 text-[#3156D3]" />}
-                      onClick={() =>
-                        onNavigate('ai_review', {
-                          courseId: selectedCourseId,
-                          topicId: topic.id,
-                        })
-                      }
-                    >
-                      AI Generate for Topic
-                    </Button>
-                    <Button
                       variant="secondary"
                       size="sm"
                       leftIcon={<Plus className="w-3.5 h-3.5" />}
@@ -683,21 +659,6 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({
 
                                 <div className="flex items-center gap-1.5">
                                   <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    leftIcon={<Sparkles className="w-3.5 h-3.5 text-[#3156D3]" />}
-                                    onClick={() =>
-                                      onNavigate('ai_review', {
-                                        courseId: selectedCourseId,
-                                        topicId: topic.id,
-                                        lessonId: lesson.id,
-                                      })
-                                    }
-                                    title="Generate questions for this lesson"
-                                  >
-                                    AI Generate
-                                  </Button>
-                                  <Button
                                     variant="secondary"
                                     size="sm"
                                     leftIcon={<Plus className="w-3.5 h-3.5" />}
@@ -725,23 +686,9 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({
                                       No questions created for this lesson yet
                                     </p>
                                     <p className="mt-1 text-[#737D8C] dark:text-gray-400 dark:text-gray-400 dark:text-gray-400 max-w-sm mx-auto">
-                                      Anchor questions directly to "{lesson.title}" through manual authoring or AI generation.
+                                      Anchor questions directly to "{lesson.title}" through manual authoring.
                                     </p>
                                     <div className="flex items-center justify-center gap-2 mt-3">
-                                      <Button
-                                        variant="outline"
-                                        size="sm"
-                                        leftIcon={<Sparkles className="w-3.5 h-3.5 text-[#3156D3]" />}
-                                        onClick={() =>
-                                          onNavigate('ai_review', {
-                                            courseId: selectedCourseId,
-                                            topicId: topic.id,
-                                            lessonId: lesson.id,
-                                          })
-                                        }
-                                      >
-                                        Generate with AI
-                                      </Button>
                                       <Button
                                         variant="secondary"
                                         size="sm"

@@ -20,6 +20,8 @@ import {
   AlertCircle,
   GraduationCap,
   ArrowRight,
+  User,
+  ClipboardCheck,
 } from 'lucide-react';
 import { StudentNavigationPage } from '../../components/student/StudentLayout';
 import { determineTopicReadiness } from '../../utils/studentLogic';
@@ -105,11 +107,9 @@ export const CourseLearningMapPage: React.FC<CourseLearningMapPageProps> = ({
     masteryMap[m.topicId] = { status: m.status, scorePercent: m.scorePercent };
   }
 
-  // Find assessments for this course
+  // Find published assessments for this course
   const courseAssessments = assessments.filter((a) => a.courseId === course?.id && a.status === 'published');
-  const diagnostic = courseAssessments.find((a) => a.type === 'diagnostic');
-  const adaptive = courseAssessments.find((a) => a.type === 'adaptive');
-  const finalExam = courseAssessments.find((a) => a.type === 'final');
+  const topicTitleById = new Map(courseTopics.map((t) => [t.id, t.title]));
 
   // Check if student meets prerequisites for final exam
   const allTopicsMastered = courseTopics.every((t) => {
@@ -123,7 +123,7 @@ export const CourseLearningMapPage: React.FC<CourseLearningMapPageProps> = ({
       <div className="p-6 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-1.5">
+            <div className="flex flex-wrap items-center gap-2 mb-1.5">
               <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                 Course Learning Map
               </span>
@@ -131,6 +131,15 @@ export const CourseLearningMapPage: React.FC<CourseLearningMapPageProps> = ({
               <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
                 {courseTopics.length} Topics
               </span>
+              {course?.creatorName && (
+                <>
+                  <span className="text-xs text-gray-500">•</span>
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
+                    <User className="w-3.5 h-3.5 text-indigo-500" />
+                    <span>Instructor: {course.creatorName}</span>
+                  </span>
+                </>
+              )}
             </div>
             <h1 className="text-2xl font-extrabold text-gray-900 dark:text-white">
               {course?.title}
@@ -456,87 +465,138 @@ export const CourseLearningMapPage: React.FC<CourseLearningMapPageProps> = ({
             </div>
           )}
 
-          {/* Diagnostic Baseline Card */}
-          {diagnostic && (
-            <div className="interactive-card p-5 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                  Diagnostic Baseline
-                </span>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                  {diagnostic.timeLimitMinutes} min
-                </span>
-              </div>
-              <h3 className="text-base font-bold text-gray-900 dark:text-white">
-                {diagnostic.title}
-              </h3>
-              <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">
-                Calibrates your baseline topic mastery and generates your initial recommended learning sequence.
-              </p>
-              <button
-                type="button"
-                onClick={() => onNavigate('diagnostic_intro', { assessmentId: diagnostic.id })}
-                className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer active:scale-[0.98]"
-              >
-                <span>Take Diagnostic Assessment</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
+          {/* Published Course Assessments (all types, course-wide & topic-scoped) */}
+          {courseAssessments.map((asm) => {
+            const scopedTopicTitle = asm.topicId ? topicTitleById.get(asm.topicId) : undefined;
+            if (asm.type === 'diagnostic') {
+              return (
+                <div
+                  key={asm.id}
+                  className="interactive-card p-5 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 shadow-xs space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                      Diagnostic Baseline
+                    </span>
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                      {asm.timeLimitMinutes ? `${asm.timeLimitMinutes} min` : `${asm.questionIds?.length || 0} items`}
+                    </span>
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-gray-900 dark:text-white">
+                      {asm.title}
+                    </h3>
+                    {scopedTopicTitle && (
+                      <span className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400">
+                        Topic: {scopedTopicTitle}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">
+                    {asm.instructions || 'Calibrates your baseline topic mastery and generates your initial recommended learning sequence.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('diagnostic_intro', { assessmentId: asm.id })}
+                    className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer active:scale-[0.98]"
+                  >
+                    <span>Take Diagnostic Assessment</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              );
+            }
 
-          {/* Adaptive Practice Card */}
-          {adaptive && (
-            <div className="interactive-card p-5 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                  Adaptive Practice
-                </span>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                  Interactive
-                </span>
-              </div>
-              <h3 className="text-base font-bold text-gray-900 dark:text-white">
-                {adaptive.title}
-              </h3>
-              <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">
-                Item difficulty adjusts after each answer. Your responses recalibrate topic mastery dynamically.
-              </p>
-              <button
-                type="button"
-                onClick={() => onNavigate('practice_player', { assessmentId: adaptive.id })}
-                className="w-full py-2.5 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98]"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Launch Adaptive Practice</span>
-              </button>
-            </div>
-          )}
+            if (asm.type === 'adaptive' || asm.type === 'formative') {
+              return (
+                <div
+                  key={asm.id}
+                  className="interactive-card p-5 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 shadow-xs space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                      {asm.type === 'adaptive' ? 'Adaptive Practice' : 'Formative Practice'}
+                    </span>
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                      {asm.timeLimitMinutes ? `${asm.timeLimitMinutes} min` : `${asm.questionIds?.length || 0} items`}
+                    </span>
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-gray-900 dark:text-white">
+                      {asm.title}
+                    </h3>
+                    {scopedTopicTitle && (
+                      <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                        Topic: {scopedTopicTitle}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">
+                    {asm.instructions ||
+                      (asm.type === 'adaptive'
+                        ? 'Item difficulty adjusts after each answer. Your responses recalibrate topic mastery dynamically.'
+                        : 'Guided practice questions to strengthen understanding and calibrate topic mastery.')}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('practice_player', { assessmentId: asm.id })}
+                    className="w-full py-2.5 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98]"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{asm.type === 'adaptive' ? 'Launch Adaptive Practice' : 'Start Practice Assessment'}</span>
+                  </button>
+                </div>
+              );
+            }
 
-          {/* Final Examination Card */}
-          {finalExam && (
-            <div className="interactive-card p-5 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-                  Summative Exam
-                </span>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                  {finalExam.timeLimitMinutes} min
-                </span>
-              </div>
-              <h3 className="text-base font-bold text-gray-900 dark:text-white">
-                {finalExam.title}
-              </h3>
-              <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">
-                Formal summative exam covering all topics in {course?.title}. Auto-submitted upon expiration.
-              </p>
-              <button
-                type="button"
-                onClick={() => onNavigate('exam_player', { assessmentId: finalExam.id })}
-                className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer active:scale-[0.98]"
+            // Summative & Final examinations
+            return (
+              <div
+                key={asm.id}
+                className="interactive-card p-5 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs border border-gray-200/80 dark:border-gray-800/80 shadow-xs space-y-3"
               >
-                <GraduationCap className="w-4 h-4" />
-                <span>Start Final Examination</span>
-              </button>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
+                    {asm.type === 'final' ? 'Final Examination' : 'Summative Assessment'}
+                  </span>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                    {asm.timeLimitMinutes ? `${asm.timeLimitMinutes} min` : `${asm.questionIds?.length || 0} items`}
+                  </span>
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-gray-900 dark:text-white">
+                    {asm.title}
+                  </h3>
+                  {scopedTopicTitle && (
+                    <span className="text-[11px] font-medium text-purple-600 dark:text-purple-400">
+                      Topic: {scopedTopicTitle}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">
+                  {asm.instructions || `Formal ${asm.type} evaluation for ${course?.title}. Auto-submitted upon expiration.`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('exam_player', { assessmentId: asm.id })}
+                  className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer active:scale-[0.98]"
+                >
+                  <GraduationCap className="w-4 h-4" />
+                  <span>{asm.type === 'final' ? 'Start Final Examination' : 'Start Assessment'}</span>
+                </button>
+              </div>
+            );
+          })}
+
+          {courseAssessments.length === 0 && (
+            <div className="interactive-card p-5 rounded-2xl bg-white/90 dark:bg-[#181C24]/90 border border-gray-200/80 dark:border-gray-800/80 text-center space-y-2">
+              <ClipboardCheck className="w-6 h-6 mx-auto text-gray-400" />
+              <p className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                No published assessments yet
+              </p>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                Published quizzes, diagnostics, and exams for this course will appear here automatically.
+              </p>
             </div>
           )}
         </div>

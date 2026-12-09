@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_role
+from app.core.dependencies import get_current_user, get_optional_current_user, require_role
 from app.db.session import get_db
 from app.models.gamification import Badge, Challenge, UserBadge, UserChallenge, XPLedger
 from app.models.user import User
@@ -268,12 +268,12 @@ def get_leaderboard(
     course_id: Optional[uuid.UUID] = Query(None, description="Filter by course"),
     limit: int = Query(50, ge=1, le=100, description="Max scholars returned"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: Optional[User] = Depends(get_optional_current_user),
 ):
     """Retrieve privacy-aware ranked academic leaderboard."""
     result = GamificationService.get_leaderboard(
         db=db,
-        current_user_id=current_user.id,
+        current_user_id=current_user.id if current_user else None,
         course_id=course_id,
         limit=limit,
     )

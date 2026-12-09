@@ -6,6 +6,10 @@ import {
   calculateAcademicMastery,
   type QuestionData
 } from './assessment.ts';
+import {
+  isUuid,
+  mapBackendAttemptQuestionToQuestionData,
+} from '../services/api/assessmentApi.ts';
 
 test('validateQuestion rejects empty prompt', () => {
   const issues = validateQuestion({
@@ -106,4 +110,78 @@ test('calculateAcademicMastery strictly ignores in_progress attempts', () => {
   const result = calculateAcademicMastery(attempts, 't1');
   assert.equal(result.completedCount, 2);
   assert.equal(result.masteryPercent, 85);
+});
+
+test('isUuid recognizes valid UUID strings only', () => {
+  assert.equal(isUuid('123e4567-e89b-12d3-a456-426614174000'), true);
+  assert.equal(isUuid('asm-1700000000000'), false);
+  assert.equal(isUuid(''), false);
+  assert.equal(isUuid(null), false);
+});
+
+test('mapBackendAttemptQuestionToQuestionData maps MCQ and matching projections without answer keys', () => {
+  const mcq = mapBackendAttemptQuestionToQuestionData(
+    {
+      id: 'q-mcq-1',
+      type: 'multiple_choice',
+      difficulty: 'medium',
+      points: 3,
+      prompt: 'Select all prime numbers.',
+      payload: {
+        is_multiple_correct_allowed: true,
+        options: [
+          { id: 'o1', text: '2' },
+          { id: 'o2', text: '4' },
+        ],
+      },
+    },
+    'course-1',
+    'topic-1'
+  );
+  assert.equal(mcq.id, 'q-mcq-1');
+  assert.equal(mcq.isMultipleCorrectAllowed, true);
+  assert.equal(mcq.options?.length, 2);
+  assert.equal(mcq.options?.every((o) => o.isCorrect === false), true);
+
+  const matching = mapBackendAttemptQuestionToQuestionData(
+    {
+      id: 'q-match-1',
+      type: 'matching',
+      difficulty: 'hard',
+      points: 4,
+      prompt: 'Match protocols',
+      payload: {
+        left_items: [
+          { id: 'p1', text: 'HTTP' },
+          { id: 'p2', text: 'SSH' },
+        ],
+        right_items: [
+          { id: 'p1', text: 'Web traffic' },
+          { id: 'p2', text: 'Encrypted shell' },
+        ],
+      },
+    },
+    'course-1'
+  );
+  assert.deepEqual(matching.matchingLeftItems, [
+    { id: 'p1', text: 'HTTP' },
+    { id: 'p2', text: 'SSH' },
+  ]);
+  // Sorted alphabetically so order never leaks answer pairing
+  assert.deepEqual(matching.matchingRightOptions, ['Encrypted shell', 'Web traffic']);
+  assert.equal(matching.matchingPairs, undefined);
+
+  const tf = mapBackendAttemptQuestionToQuestionData(
+    {
+      id: 'q-tf-1',
+      type: 'true_false',
+      difficulty: 'easy',
+      points: 1,
+      prompt: 'Water boils at 100C at 1 atm.',
+      payload: {},
+    },
+    'course-1'
+  );
+  assert.equal(tf.type, 'true_false');
+  assert.equal(tf.correctBool, undefined);
 });

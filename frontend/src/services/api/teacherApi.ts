@@ -93,19 +93,23 @@ export interface UpdateQuestionPayload {
 
 export interface CreateAssessmentPayload {
   course_id: string;
-  topic_id?: string;
+  topic_id?: string | null;
   title: string;
   type: 'diagnostic' | 'formative' | 'summative' | 'adaptive' | 'final';
   instructions?: string;
   time_limit_minutes?: number;
+  max_attempts?: number;
   passing_score_percent?: number;
   questions?: Array<{ question_id: string; order?: number; points?: number }>;
 }
 
 export interface UpdateAssessmentPayload {
   title?: string;
+  topic_id?: string | null;
+  type?: 'diagnostic' | 'formative' | 'summative' | 'adaptive' | 'final';
   instructions?: string;
   time_limit_minutes?: number;
+  max_attempts?: number;
   passing_score_percent?: number;
   questions?: Array<{ question_id: string; order?: number; points?: number }>;
 }

@@ -256,3 +256,23 @@ def test_student_can_toggle_leaderboard_opt_in(
     bob_entry3 = next(e for e in resp3.json()["entries"] if e["student_id"] == str(s2.id))
     assert bob_entry3["display_name"] == "Anonymous Scholar"
 
+
+def test_public_unauthenticated_leaderboard_masks_opted_out_users(
+    seed_leaderboard_students: Dict,
+):
+    """Unauthenticated landing visitors get 200 OK with privacy-masked opted-out scholars."""
+    client: TestClient = seed_leaderboard_students["client"]
+    s1 = seed_leaderboard_students["s1"]
+    s2 = seed_leaderboard_students["s2"]
+
+    resp = client.get("/api/v1/gamification/leaderboard")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["current_user_entry"] is None
+
+    by_id = {e["student_id"]: e for e in data["entries"]}
+    assert by_id[str(s1.id)]["display_name"] == "Alice Walker"
+    assert by_id[str(s2.id)]["display_name"] == "Anonymous Scholar"
+    assert by_id[str(s2.id)]["avatar"] is None
+    assert all(not e["is_current_user"] for e in data["entries"])
+

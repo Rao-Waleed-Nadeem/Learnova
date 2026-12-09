@@ -352,3 +352,27 @@ def test_course_lifecycle_archive_draft_delete(client_with_db: TestClient, db_se
     # Confirm course is gone
     deleted_check = db_session.query(Course).filter_by(id=course.id).first()
     assert deleted_check is None
+
+
+def test_catalog_exposes_creator_name_and_assigned_teacher_fallback(
+    client_with_db: TestClient, db_session: Session, seed_test_users
+):
+    """Catalog endpoint populates creator_name from course creator or assigned teacher fallback."""
+    users = seed_test_users
+    teacher1 = users["teacher1"]
+    teacher2 = users["teacher2"]
+    student = users["student"]
+
+    c_direct = Course(title="Direct Creator Course", status="published", creator_id=teacher1.id)
+    c_fallback = Course(title="Assigned Teacher Course", status="published", creator_id=None)
+    db_session.add_all([c_direct, c_fallback])
+    db_session.flush()
+
+    db_session.add(CourseTeacher(course_id=c_fallback.id, teacher_id=teacher2.id))
+    db_session.commit()
+
+    res = client_with_db.get("/api/v1/courses?scope=catalog", headers=auth_header(student))
+    assert res.status_code == 200
+    by_title = {item["title"]: item for item in res.json()}
+    assert by_title["Direct Creator Course"]["creator_name"] == teacher1.full_name
+    assert by_title["Assigned Teacher Course"]["creator_name"] == teacher2.full_name

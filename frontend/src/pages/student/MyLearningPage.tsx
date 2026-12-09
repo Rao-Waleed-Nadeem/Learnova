@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Course, Topic, Lesson, Enrollment } from '../../types';
-import { BookOpen, Play, Map, Compass, CheckCircle2, ArrowRight } from 'lucide-react';
+import { BookOpen, Play, Map, Compass, CheckCircle2, ArrowRight, User } from 'lucide-react';
 import { StudentNavigationPage } from '../../components/student/StudentLayout';
 
 interface MyLearningPageProps {
@@ -93,6 +93,13 @@ export const MyLearningPage: React.FC<MyLearningPageProps> = ({
                   <h3 className="text-lg font-bold text-gray-900 dark:text-white leading-snug">
                     {course.title}
                   </h3>
+
+                  {course.creatorName && (
+                    <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-gray-600 dark:text-gray-400">
+                      <User className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                      <span className="truncate">Created by {course.creatorName}</span>
+                    </p>
+                  )}
 
                   <p className="mt-2 text-xs sm:text-sm text-gray-600 dark:text-gray-400 line-clamp-2 leading-relaxed">
                     {course.description}

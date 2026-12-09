@@ -32,7 +32,7 @@ def create_assessment(
     return AssessmentService.create_assessment(db=db, req=data, actor=current_user)
 
 
-@router.get("", response_model=List[AssessmentResponse])
+@router.get("", response_model=List[Union[AssessmentResponse, AssessmentStudentResponse]])
 def list_assessments(
     course_id: UUID = Query(..., description="ID of the course owning the assessments"),
     topic_id: Optional[UUID] = Query(default=None, description="Optional topic filter"),
