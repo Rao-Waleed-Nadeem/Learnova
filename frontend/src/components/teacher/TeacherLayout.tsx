@@ -593,12 +593,12 @@ export const TeacherLayout: React.FC<TeacherLayoutProps> = ({
               </div>
               <div>
                 <h4 className="font-semibold text-[#1F2937] dark:text-white text-sm mb-1">
-                  Prerequisite Graph (DAG Rules)
+                  Prerequisite Learning Rules
                 </h4>
                 <p>
-                  Topics form a Directed Acyclic Graph. The prerequisite manager mathematically
-                  prevents self-dependencies and circular chains. Downstream topics cannot unlock
-                  until foundational prerequisites are completed by students.
+                  Topics follow a structured prerequisite sequence. The prerequisite manager
+                  prevents self-dependencies and circular chains so downstream topics unlock only
+                  after foundational prerequisites are completed by students.
                 </p>
               </div>
               <div>
