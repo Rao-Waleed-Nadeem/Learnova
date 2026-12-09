@@ -313,7 +313,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
       {/* Main Content Area */}
       <div
-        className={`flex-1 transition-all duration-300 ease-in-out flex flex-col min-h-screen ${
+        className={`flex-1 min-w-0 transition-all duration-300 ease-in-out flex flex-col min-h-screen ${
           sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-64'
         }`}
       >
@@ -536,8 +536,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         )}
 
         {/* Page Content Viewport */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
-          <div className="view-enter-animation">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+          <div className="view-enter-animation min-w-0">
             {children}
           </div>
         </main>

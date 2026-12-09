@@ -98,4 +98,23 @@ describe('Session Route Guard & Role Isolation', () => {
       reason: 'unauthenticated',
     });
   });
+
+  test('authenticated users are redirected from public landing to their role home, while about/contact stay accessible', () => {
+    for (const role of ['student', 'teacher', 'administrator'] as const) {
+      const expected = getDefaultRouteForRole(role);
+      for (const landingAlias of ['landing', '', 'public']) {
+        const res = resolveAuthorizedRoute('public', landingAlias, { role });
+        assert.equal(res.portal, expected.portal);
+        assert.equal(res.page, expected.page);
+        assert.equal(res.redirected, true);
+        assert.equal(res.reason, 'already_authenticated');
+      }
+
+      const aboutRes = resolveAuthorizedRoute('public', 'about', { role });
+      assert.deepEqual(aboutRes, { portal: 'public', page: 'about', redirected: false });
+
+      const contactRes = resolveAuthorizedRoute('public', 'contact', { role });
+      assert.deepEqual(contactRes, { portal: 'public', page: 'contact', redirected: false });
+    }
+  });
 });

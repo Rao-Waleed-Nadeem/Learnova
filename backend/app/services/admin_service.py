@@ -91,7 +91,6 @@ def update_user_role(
     # 3. Lock target user row to prevent concurrent role mutation
     target_user = (
         db.query(User)
-        .options(joinedload(User.role), joinedload(User.profile))
         .with_for_update()
         .filter(User.id == target_user_id)
         .first()
@@ -147,9 +146,14 @@ def update_user_role(
         ip_address_safe=ip_address,
     )
     db.commit()
-
     db.refresh(target_user)
-    return target_user
+
+    return (
+        db.query(User)
+        .options(joinedload(User.role), joinedload(User.profile))
+        .filter(User.id == target_user.id)
+        .first()
+    )
 
 
 def update_user_status(
@@ -183,7 +187,6 @@ def update_user_status(
     # 2. Lock target user row
     target_user = (
         db.query(User)
-        .options(joinedload(User.role), joinedload(User.profile))
         .with_for_update()
         .filter(User.id == target_user_id)
         .first()
@@ -245,9 +248,14 @@ def update_user_status(
         ip_address_safe=ip_address,
     )
     db.commit()
-
     db.refresh(target_user)
-    return target_user
+
+    return (
+        db.query(User)
+        .options(joinedload(User.role), joinedload(User.profile))
+        .filter(User.id == target_user.id)
+        .first()
+    )
 
 
 # =============================================================================

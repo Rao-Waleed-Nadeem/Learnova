@@ -47,13 +47,11 @@ export interface UserRegisterRequest {
 export interface UserLoginRequest {
   email: string;
   password: string;
+  expected_role?: 'student' | 'teacher' | 'administrator';
 }
 
 export interface GoogleAuthRequest {
   credential: string;
-  email?: string;
-  full_name?: string;
-  avatar_url?: string;
 }
 
 export interface PasswordChangeRequest {

@@ -22,6 +22,7 @@ import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { ResourcePreviewModal } from '../../components/common/ResourcePreviewModal';
 import { Course, Topic, Lesson, LearningResource, ResourceType } from '../../types';
 import { curriculumApi } from '../../services/api/curriculumApi';
 import { teacherApi } from '../../services/api/teacherApi';
@@ -96,6 +97,7 @@ export const ResourceManagerPage: React.FC<ResourceManagerPageProps> = ({
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState<'upload' | 'manual'>('upload');
   const [previewResource, setPreviewResource] = useState<LearningResource | null>(null);
+  const [inlinePreviewResource, setInlinePreviewResource] = useState<LearningResource | null>(null);
   const [editingRes, setEditingRes] = useState<LearningResource | null>(null);
   const [deleteRes, setDeleteRes] = useState<LearningResource | null>(null);
 
@@ -720,7 +722,11 @@ export const ResourceManagerPage: React.FC<ResourceManagerPageProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDownloadUploadedResource(previewResource, true)}
+                      onClick={() => {
+                        const target = previewResource;
+                        setPreviewResource(null);
+                        setInlinePreviewResource(target);
+                      }}
                       className="inline-flex items-center gap-2 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 px-4 py-2 rounded-lg font-medium text-xs hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5" />
@@ -763,6 +769,12 @@ export const ResourceManagerPage: React.FC<ResourceManagerPageProps> = ({
           </div>
         </div>
       )}
+
+      <ResourcePreviewModal
+        resource={inlinePreviewResource}
+        onClose={() => setInlinePreviewResource(null)}
+        onDownload={(res) => handleDownloadUploadedResource(res, false)}
+      />
 
       {/* Delete Resource Confirmation */}
       <ConfirmDialog

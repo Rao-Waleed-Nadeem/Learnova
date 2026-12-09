@@ -53,6 +53,23 @@ class Settings(BaseSettings):
         default=7,
         description="Refresh token lifespan in days",
     )
+    ADMIN_EMAIL_ALLOWLIST: str = Field(
+        default="rao.waleed.nadeem@gmail.com,zainmaqsood449@gmail.com,haseebhamza789@gmail.com",
+        description="Comma-separated allowlist of email addresses permitted for administrator login",
+    )
+    GOOGLE_CLIENT_ID: Optional[str] = Field(
+        default=None,
+        description="Public Google OAuth 2.0 Web Client ID used as audience when verifying Google ID tokens",
+    )
+
+    @property
+    def admin_allowlist_set(self) -> set[str]:
+        """Return normalized lowercase administrator email allowlist."""
+        return {
+            item.strip().lower()
+            for item in self.ADMIN_EMAIL_ALLOWLIST.split(",")
+            if item.strip()
+        }
 
     # Cross-Origin Resource Sharing (CORS)
     CORS_ORIGINS: List[str] = Field(

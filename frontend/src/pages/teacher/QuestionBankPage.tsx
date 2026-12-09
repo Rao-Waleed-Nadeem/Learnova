@@ -501,7 +501,15 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({
       {/* ==================================================== */}
       {/* STEP 3: Lessons under each Topic                     */}
       {/* ==================================================== */}
-      {displayedTopics.length === 0 ? (
+      {courses.length === 0 ? (
+        <EmptyState
+          icon={<BookOpen className="w-6 h-6" />}
+          title="No courses created yet"
+          description="Create a course first before opening the Curriculum Editor or adding question bank items."
+          actionLabel="Go to Courses"
+          onAction={() => onNavigate('courses')}
+        />
+      ) : displayedTopics.length === 0 ? (
         <EmptyState
           icon={<ListChecks className="w-6 h-6" />}
           title="No topics match your selection"

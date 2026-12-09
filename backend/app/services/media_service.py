@@ -4,8 +4,10 @@ import logging
 import mimetypes
 import re
 import uuid
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from fastapi import HTTPException, UploadFile, status
@@ -45,6 +47,23 @@ INLINE_PREVIEW_MIME_TYPES = {
 _UUID_PREFIX_PATTERN = re.compile(r"^[0-9a-f]{32}_(.+)$", re.IGNORECASE)
 
 
+_EXPLICIT_MIME_TYPES: Dict[str, str] = {
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".md": "text/markdown; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+    ".csv": "text/csv; charset=utf-8",
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xls": "application/vnd.ms-excel",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+}
+
+
 class MediaService:
     """Manages secure saving, resolution, and deletion of uploaded lesson files under backend/media."""
 
@@ -74,18 +93,122 @@ class MediaService:
 
     @staticmethod
     def guess_mime_type(filename: str) -> str:
-        """Determine Content-Type for a filename with explicit defaults for Markdown and PDF."""
+        """Determine Content-Type for a filename with explicit defaults for all supported formats."""
         ext = Path(filename).suffix.lower()
-        if ext == ".md":
-            return "text/markdown; charset=utf-8"
-        if ext == ".pdf":
-            return "application/pdf"
-        if ext == ".txt":
-            return "text/plain; charset=utf-8"
-        if ext == ".csv":
-            return "text/csv; charset=utf-8"
+        if ext in _EXPLICIT_MIME_TYPES:
+            return _EXPLICIT_MIME_TYPES[ext]
         guessed, _ = mimetypes.guess_type(filename)
         return guessed or "application/octet-stream"
+
+    @staticmethod
+    def extract_preview_payload(file_path: Path, original_filename: str) -> Dict[str, Any]:
+        """Extract safe inline preview content for uploaded resources (including PPTX, DOCX, XLSX, MD, TXT, CSV)."""
+        ext = Path(original_filename).suffix.lower()
+        if ext == ".pdf":
+            return {"preview_type": "pdf", "filename": original_filename, "extension": ext}
+        if ext in {".png", ".jpg", ".jpeg"}:
+            return {"preview_type": "image", "filename": original_filename, "extension": ext}
+        if ext in {".md", ".txt", ".csv"}:
+            raw_text = file_path.read_text(encoding="utf-8", errors="replace")[:100_000]
+            return {"preview_type": "text", "filename": original_filename, "extension": ext, "text": raw_text}
+        if ext == ".pptx":
+            slides: List[Dict[str, Any]] = []
+            try:
+                with zipfile.ZipFile(file_path, "r") as zf:
+                    slide_names = [
+                        n for n in zf.namelist()
+                        if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)
+                    ]
+                    slide_names.sort(key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)))
+                    for idx, name in enumerate(slide_names[:100], start=1):
+                        root = ET.fromstring(zf.read(name))
+                        lines: List[str] = []
+                        for p in root.iter():
+                            if p.tag.endswith("}p") or p.tag == "p":
+                                texts = [t.text for t in p.iter() if (t.tag.endswith("}t") or t.tag == "t") and t.text]
+                                line = "".join(texts).strip()
+                                if line:
+                                    lines.append(line)
+                        slides.append({"slide_number": idx, "lines": lines})
+            except Exception as exc:
+                logger.warning("Failed to parse PPTX preview for %s: %s", original_filename, exc)
+                return {
+                    "preview_type": "unsupported",
+                    "filename": original_filename,
+                    "extension": ext,
+                    "message": "Could not extract slide text from this presentation. Use Download to open it locally.",
+                }
+            return {"preview_type": "slides", "filename": original_filename, "extension": ext, "slides": slides}
+        if ext == ".docx":
+            paragraphs: List[str] = []
+            try:
+                with zipfile.ZipFile(file_path, "r") as zf:
+                    if "word/document.xml" in zf.namelist():
+                        root = ET.fromstring(zf.read("word/document.xml"))
+                        for p in root.iter():
+                            if p.tag.endswith("}p") or p.tag == "p":
+                                texts = [t.text for t in p.iter() if (t.tag.endswith("}t") or t.tag == "t") and t.text]
+                                para = "".join(texts).strip()
+                                if para:
+                                    paragraphs.append(para)
+            except Exception as exc:
+                logger.warning("Failed to parse DOCX preview for %s: %s", original_filename, exc)
+                return {
+                    "preview_type": "unsupported",
+                    "filename": original_filename,
+                    "extension": ext,
+                    "message": "Could not extract text from this document. Use Download to open it locally.",
+                }
+            return {"preview_type": "document", "filename": original_filename, "extension": ext, "paragraphs": paragraphs[:500]}
+        if ext == ".xlsx":
+            sheets: List[Dict[str, Any]] = []
+            try:
+                with zipfile.ZipFile(file_path, "r") as zf:
+                    shared_strings: List[str] = []
+                    if "xl/sharedStrings.xml" in zf.namelist():
+                        ss_root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+                        for si in ss_root:
+                            texts = [t.text for t in si.iter() if (t.tag.endswith("}t") or t.tag == "t") and t.text]
+                            shared_strings.append("".join(texts))
+                    sheet_names = [
+                        n for n in zf.namelist()
+                        if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n)
+                    ]
+                    sheet_names.sort(key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)))
+                    for idx, sname in enumerate(sheet_names[:5], start=1):
+                        s_root = ET.fromstring(zf.read(sname))
+                        rows: List[List[str]] = []
+                        for row_el in s_root.iter():
+                            if row_el.tag.endswith("}row") or row_el.tag == "row":
+                                row_vals: List[str] = []
+                                for cell in row_el:
+                                    c_type = cell.attrib.get("t", "")
+                                    v_el = next((c for c in cell if c.tag.endswith("}v") or c.tag == "v"), None)
+                                    val = v_el.text if v_el is not None and v_el.text is not None else ""
+                                    if c_type == "s" and val.isdigit() and int(val) < len(shared_strings):
+                                        val = shared_strings[int(val)]
+                                    row_vals.append(val)
+                                if any(v != "" for v in row_vals):
+                                    rows.append(row_vals[:20])
+                                if len(rows) >= 50:
+                                    break
+                        sheets.append({"name": f"Sheet {idx}", "rows": rows})
+            except Exception as exc:
+                logger.warning("Failed to parse XLSX preview for %s: %s", original_filename, exc)
+                return {
+                    "preview_type": "unsupported",
+                    "filename": original_filename,
+                    "extension": ext,
+                    "message": "Could not extract spreadsheet preview. Use Download to open it locally.",
+                }
+            return {"preview_type": "spreadsheet", "filename": original_filename, "extension": ext, "sheets": sheets}
+
+        return {
+            "preview_type": "unsupported",
+            "filename": original_filename,
+            "extension": ext,
+            "message": f"Inline preview is not supported for {ext or 'this'} files. Click Download to open it locally.",
+        }
 
     @staticmethod
     def save_uploaded_file(

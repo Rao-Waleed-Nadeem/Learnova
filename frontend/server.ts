@@ -123,8 +123,53 @@ app.post('/api/ai/simplify-lesson', async (req, res) => {
   }
 });
 
-const getContactRecipient = () =>
-  process.env.CONTACT_RECIPIENT_EMAIL || 'zainmaqsood449@gmail.com';
+const DEFAULT_CONTACT_RECIPIENTS = [
+  'rao.waleed.nadeem@gmail.com',
+  'zainmaqsood449@gmail.com',
+  'haseebhamza789@gmail.com',
+];
+
+const EMAIL_VALIDATION_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function parseContactRecipients(raw?: string): string[] {
+  if (raw === undefined) {
+    return [...DEFAULT_CONTACT_RECIPIENTS];
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new Error('Contact recipient list cannot be empty.');
+  }
+  const parsed = trimmed
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const addr of parsed) {
+    if (!EMAIL_VALIDATION_REGEX.test(addr)) {
+      throw new Error(`Invalid contact recipient email address: ${addr}`);
+    }
+    if (!seen.has(addr)) {
+      seen.add(addr);
+      unique.push(addr);
+    }
+  }
+
+  if (unique.length === 0) {
+    throw new Error('Contact recipient list cannot be empty.');
+  }
+  return unique;
+}
+
+const getContactRecipients = (): string[] => {
+  const configured = process.env.CONTACT_RECIPIENT_EMAILS ?? process.env.CONTACT_RECIPIENT_EMAIL;
+  if (configured === undefined || configured.trim() === '') {
+    return [...DEFAULT_CONTACT_RECIPIENTS];
+  }
+  return parseContactRecipients(configured);
+};
+
 const CONTACT_SUBMISSIONS_FILE = path.resolve(__dirname, 'contact-submissions.json');
 
 interface ContactSubmissionRecord {
@@ -150,23 +195,24 @@ function escapeHtml(value: string): string {
 }
 
 async function persistContactSubmission(record: ContactSubmissionRecord): Promise<void> {
-  inMemoryContactSubmissions.unshift(record);
-  if (process.env.NODE_ENV === 'test') return;
-
-  try {
-    let existing: ContactSubmissionRecord[] = [];
-    try {
-      const raw = await fs.readFile(CONTACT_SUBMISSIONS_FILE, 'utf-8');
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) existing = parsed;
-    } catch {
-      // File does not exist yet; initialize a fresh log array
-    }
-    existing.unshift(record);
-    await fs.writeFile(CONTACT_SUBMISSIONS_FILE, JSON.stringify(existing.slice(0, 200), null, 2), 'utf-8');
-  } catch (err) {
-    console.error('Failed to persist contact submission locally:', err);
+  if (process.env.NODE_ENV === 'test') {
+    inMemoryContactSubmissions.unshift(record);
+    return;
   }
+
+  let existing: ContactSubmissionRecord[] = [];
+  try {
+    const raw = await fs.readFile(CONTACT_SUBMISSIONS_FILE, 'utf-8');
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) existing = parsed;
+  } catch (err: any) {
+    if (err?.code !== 'ENOENT') {
+      console.error('Failed to read existing contact submissions file:', err?.message || err);
+    }
+  }
+  existing.unshift(record);
+  await fs.writeFile(CONTACT_SUBMISSIONS_FILE, JSON.stringify(existing.slice(0, 200), null, 2), 'utf-8');
+  inMemoryContactSubmissions.unshift(record);
 }
 
 async function deliverContactEmail(params: {
@@ -177,10 +223,10 @@ async function deliverContactEmail(params: {
   subject: string;
   message: string;
 }): Promise<{ delivered: boolean; status: ContactSubmissionRecord['emailDelivery'] }> {
-  const recipient = getContactRecipient();
+  const recipients = getContactRecipients();
   const smtpPass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || '').replace(/\s+/g, '');
-  const smtpUser = process.env.GMAIL_USER || process.env.SMTP_USER || recipient;
-  const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
+  const smtpUser = (process.env.GMAIL_USER || process.env.SMTP_USER || recipients[0]).trim();
+  const smtpHost = (process.env.SMTP_HOST || 'smtp.gmail.com').trim();
   const smtpPort = Number(process.env.SMTP_PORT || 465);
 
   const mailSubject = `[Learnova Contact] ${params.subject} (${params.referenceId})`;
@@ -222,6 +268,9 @@ async function deliverContactEmail(params: {
           user: smtpUser,
           pass: smtpPass,
         },
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 15000,
         ...(smtpHost === '127.0.0.1' || smtpHost === 'localhost'
           ? { tls: { rejectUnauthorized: false } }
           : {}),
@@ -229,7 +278,7 @@ async function deliverContactEmail(params: {
 
       await transporter.sendMail({
         from: `"Learnova Support Form" <${smtpUser}>`,
-        to: recipient,
+        to: recipients,
         replyTo: `"${params.name.replace(/"/g, '')}" <${params.email}>`,
         subject: mailSubject,
         text: plainText,
@@ -238,13 +287,14 @@ async function deliverContactEmail(params: {
 
       return { delivered: true, status: 'sent' };
     } catch (err) {
-      console.error('[Contact] SMTP delivery failed:', err);
+      const safeErr = err instanceof Error ? err.message : 'Unknown SMTP error';
+      console.error(`[Contact] SMTP delivery failed for ${params.referenceId}: ${safeErr}`);
       return { delivered: false, status: 'failed' };
     }
   }
 
   const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
-  if (resendApiKey && process.env.NODE_ENV !== 'test') {
+  if (resendApiKey) {
     try {
       const relayRes = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -254,7 +304,7 @@ async function deliverContactEmail(params: {
         },
         body: JSON.stringify({
           from: process.env.RESEND_FROM_EMAIL || 'Learnova Support <onboarding@resend.dev>',
-          to: [recipient],
+          to: recipients,
           reply_to: params.email,
           subject: mailSubject,
           text: plainText,
@@ -265,17 +315,18 @@ async function deliverContactEmail(params: {
       if (relayRes.ok && relayData?.id) {
         return { delivered: true, status: 'sent' };
       }
-      console.error('[Contact] Resend delivery error:', relayData);
+      console.error(`[Contact] Resend delivery failed for ${params.referenceId}: HTTP ${relayRes.status}`);
       return { delivered: false, status: 'failed' };
     } catch (err) {
-      console.error('[Contact] Resend request failed:', err);
+      const safeErr = err instanceof Error ? err.message : 'Unknown Resend error';
+      console.error(`[Contact] Resend request failed for ${params.referenceId}: ${safeErr}`);
       return { delivered: false, status: 'failed' };
     }
   }
 
   if (process.env.NODE_ENV !== 'test') {
     console.warn(
-      `[Contact] Inquiry ${params.referenceId} saved locally, but email delivery is not configured. Set GMAIL_APP_PASSWORD or RESEND_API_KEY in frontend/.env to send emails to your inbox.`
+      `[Contact] Inquiry ${params.referenceId} saved locally, but email delivery is not configured. Set SMTP_PASS / GMAIL_APP_PASSWORD or RESEND_API_KEY in .env to send emails.`
     );
   }
   return { delivered: false, status: 'queued_locally' };
@@ -327,7 +378,15 @@ app.post('/api/contact', async (req, res) => {
     createdAt: new Date().toISOString(),
   };
 
-  await persistContactSubmission(record);
+  try {
+    await persistContactSubmission(record);
+  } catch (err: any) {
+    console.error(`[Contact] Failed to persist submission ${referenceId}:`, err?.message || err);
+    return res.status(500).json({
+      success: false,
+      detail: 'Unable to save your contact inquiry right now. Please try again later.',
+    });
+  }
 
   return res.status(201).json({
     success: true,
@@ -338,10 +397,32 @@ app.post('/api/contact', async (req, res) => {
   });
 });
 
-app.get('/api/contact', async (_req, res) => {
+app.get('/api/contact', async (req, res) => {
   if (process.env.NODE_ENV === 'test') {
     return res.json({ submissions: inMemoryContactSubmissions });
   }
+
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ detail: 'Administrator authentication required.' });
+  }
+
+  try {
+    const authRes = await fetch(`${getBackendUrl()}/api/v1/auth/me`, {
+      method: 'GET',
+      headers: { Authorization: authHeader },
+    });
+    if (!authRes.ok) {
+      return res.status(401).json({ detail: 'Invalid or expired authentication token.' });
+    }
+    const user = await authRes.json().catch(() => null);
+    if (user?.role !== 'administrator') {
+      return res.status(403).json({ detail: 'Administrator privileges required.' });
+    }
+  } catch {
+    return res.status(503).json({ detail: 'Unable to verify administrator session.' });
+  }
+
   try {
     const raw = await fs.readFile(CONTACT_SUBMISSIONS_FILE, 'utf-8');
     const parsed = JSON.parse(raw);
@@ -422,17 +503,20 @@ app.use('/api/v1', async (req, res) => {
   }
 });
 
+let isFlushingContactQueue = false;
+
 async function flushQueuedContactSubmissions(): Promise<void> {
+  if (isFlushingContactQueue) return;
   const hasSmtp = Boolean((process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || '').trim());
   const hasResend = Boolean((process.env.RESEND_API_KEY || '').trim());
   if (!hasSmtp && !hasResend) return;
 
+  isFlushingContactQueue = true;
   try {
     const raw = await fs.readFile(CONTACT_SUBMISSIONS_FILE, 'utf-8');
     const records: ContactSubmissionRecord[] = JSON.parse(raw);
     if (!Array.isArray(records) || records.length === 0) return;
 
-    let changed = false;
     for (const rec of records) {
       if (rec.emailDelivery === 'queued_locally') {
         const res = await deliverContactEmail({
@@ -445,18 +529,19 @@ async function flushQueuedContactSubmissions(): Promise<void> {
         });
         if (res.delivered) {
           rec.emailDelivery = 'sent';
-          changed = true;
-          console.log(`[Contact] Flushed queued inquiry ${rec.id} to owner inbox.`);
+          await fs.writeFile(CONTACT_SUBMISSIONS_FILE, JSON.stringify(records, null, 2), 'utf-8');
+          console.log(`[Contact] Flushed queued inquiry ${rec.id} to owner inboxes.`);
         }
       }
     }
-    if (changed) {
-      await fs.writeFile(CONTACT_SUBMISSIONS_FILE, JSON.stringify(records, null, 2), 'utf-8');
-    }
   } catch {
     // No queued submissions file yet
+  } finally {
+    isFlushingContactQueue = false;
   }
 }
+
+export { app, startServer, flushQueuedContactSubmissions, deliverContactEmail, getContactRecipients, CONTACT_SUBMISSIONS_FILE };
 
 async function startServer() {
   await flushQueuedContactSubmissions();
@@ -479,8 +564,6 @@ async function startServer() {
     console.log(`Learnova Teacher Portal server running on http://localhost:${port}`);
   });
 }
-
-export { app, startServer };
 
 if (process.env.NODE_ENV !== 'test') {
   startServer();

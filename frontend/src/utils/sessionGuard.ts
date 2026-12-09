@@ -86,9 +86,18 @@ export function resolveAuthorizedRoute(
   }
 
   if (requestedPortal === 'public') {
+    if (normalizedPage === 'landing' || normalizedPage === '' || normalizedPage === 'public') {
+      const home = getDefaultRouteForRole(user.role);
+      return {
+        portal: home.portal,
+        page: home.page,
+        redirected: true,
+        reason: 'already_authenticated',
+      };
+    }
     return {
       portal: 'public',
-      page: normalizedPage || 'landing',
+      page: normalizedPage,
       redirected: false,
     };
   }

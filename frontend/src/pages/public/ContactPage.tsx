@@ -15,13 +15,11 @@ import {
 
 import { StudentUser } from '../../types';
 import { UserResponse } from '../../services/api/authApi';
-import { ServiceHealthCheck } from '../../utils/adminLogic';
 import { LearnovaLogo } from '../../components/common/LearnovaLogo';
 
 export interface ContactPageProps {
   currentStudent?: StudentUser | null;
   currentUser?: UserResponse | null;
-  serviceHealth?: ServiceHealthCheck[];
   onNavigate: (page: string, params?: Record<string, string>) => void;
   onSwitchToTeacher: () => void;
   onSwitchToAdmin: () => void;
@@ -33,12 +31,12 @@ interface SubmissionReceipt {
   senderEmail: string;
   subject: string;
   emailDelivered: boolean;
+  emailDelivery: 'sent' | 'queued_locally' | 'failed';
 }
 
 export const ContactPage: React.FC<ContactPageProps> = ({
   currentStudent,
   currentUser,
-  serviceHealth = [],
   onNavigate,
   onSwitchToTeacher,
   onSwitchToAdmin,
@@ -94,10 +92,6 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
 
-  const healthyCount = serviceHealth.filter((s) => s.status === 'healthy').length;
-  const totalServices = serviceHealth.length;
-  const allServicesHealthy = totalServices === 0 || healthyCount === totalServices;
-
   const focusContactForm = (categoryValue?: string) => {
     if (categoryValue) {
       setFormData((prev) => ({ ...prev, category: categoryValue }));
@@ -142,11 +136,21 @@ export const ContactPage: React.FC<ContactPageProps> = ({
         throw new Error(apiData?.detail || 'Could not send your message right now. Please try again.');
       }
 
+      const deliveryStatus: 'sent' | 'queued_locally' | 'failed' =
+        apiData.emailDelivery === 'sent' ||
+        apiData.emailDelivery === 'queued_locally' ||
+        apiData.emailDelivery === 'failed'
+          ? apiData.emailDelivery
+          : apiData.emailDelivered
+          ? 'sent'
+          : 'queued_locally';
+
       setReceipt({
         referenceId: apiData.referenceId,
         senderEmail: trimmedEmail,
         subject: trimmedSubject,
-        emailDelivered: Boolean(apiData.emailDelivered),
+        emailDelivered: Boolean(apiData.emailDelivered) && deliveryStatus === 'sent',
+        emailDelivery: deliveryStatus,
       });
     } catch (err: any) {
       setSubmitError(err?.message || 'Unable to submit your message right now. Please try again.');
@@ -444,25 +448,6 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
-
-            {/* Platform Status Pill */}
-            <div className="p-4 rounded-2xl bg-[#04060E] border border-white/5 flex items-center justify-between text-xs text-white/60 font-mono">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`w-2.5 h-2.5 rounded-full animate-pulse ${
-                    allServicesHealthy
-                      ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]'
-                      : 'bg-amber-400 shadow-[0_0_8px_#fbbf24]'
-                  }`}
-                />
-                <span>
-                  {totalServices > 0
-                    ? `${healthyCount}/${totalServices} Services Healthy`
-                    : 'Learnova Support Online'}
-                </span>
-              </div>
-              <span>Private &amp; Encrypted</span>
-            </div>
           </div>
 
           {/* Right Column: Functional Contact Form (7 cols) */}
@@ -478,19 +463,28 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                     Reference: {receipt.referenceId}
                   </span>
                   <h3 className="text-2xl sm:text-3xl font-bold text-white mt-1">
-                    {receipt.emailDelivered ? 'Message Sent Successfully' : 'Inquiry Received'}
+                    {receipt.emailDelivery === 'sent'
+                      ? 'Message Sent Successfully'
+                      : receipt.emailDelivery === 'failed'
+                      ? 'Inquiry Saved — Email Delivery Failed'
+                      : 'Inquiry Received — Awaiting Email Delivery'}
                   </h3>
                 </div>
 
                 <p className="text-sm sm:text-base text-white/75 max-w-lg mx-auto leading-relaxed">
-                  {receipt.emailDelivered ? (
+                  {receipt.emailDelivery === 'sent' ? (
                     <>
                       Thank you! Your message has been delivered to the Learnova support team. We will reply to{' '}
                       <span className="text-cyan-300 font-mono font-semibold">{receipt.senderEmail}</span> shortly.
                     </>
+                  ) : receipt.emailDelivery === 'failed' ? (
+                    <>
+                      Your inquiry ({receipt.referenceId}) was saved, but email delivery failed at this time. Please retry later or keep your reference ID while our team reviews{' '}
+                      <span className="text-cyan-300 font-mono font-semibold">{receipt.senderEmail}</span>.
+                    </>
                   ) : (
                     <>
-                      Your inquiry ({receipt.referenceId}) has been recorded by the Learnova support desk. Our team will review it and follow up at{' '}
+                      Your inquiry ({receipt.referenceId}) has been received and queued locally, awaiting email delivery. Our team will follow up at{' '}
                       <span className="text-cyan-300 font-mono font-semibold">{receipt.senderEmail}</span>.
                     </>
                   )}

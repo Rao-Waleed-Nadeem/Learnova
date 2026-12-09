@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { User, Mail, Lock, Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { StudentUser } from '../../types';
 import { authApi, mapUserResponseToStudentUser } from '../../services/api/authApi';
+import { preventPasswordClipboardHandlers } from '../../utils/passwordClipboard';
 
 interface CreateAccountPageProps {
   onRegisterSuccess: (user: StudentUser) => void;
@@ -108,7 +109,7 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
             {/* Email */}
             <div>
               <label htmlFor="reg-email" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-1">
-                University Email Address
+                Email Address
               </label>
               <div className="relative rounded-xl shadow-2xs">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
@@ -120,7 +121,7 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="jordan@learnova.edu"
+                  placeholder="name@gmail.com"
                   className="block w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1E232E] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
@@ -139,8 +140,10 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
                   id="reg-pass"
                   type={showPassword ? 'text' : 'password'}
                   required
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  {...preventPasswordClipboardHandlers}
                   placeholder="At least 8 characters"
                   className="block w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1E232E] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
@@ -168,8 +171,10 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
                   id="reg-confirm"
                   type={showPassword ? 'text' : 'password'}
                   required
+                  autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
+                  {...preventPasswordClipboardHandlers}
                   placeholder="Repeat your password"
                   className="block w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1E232E] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />

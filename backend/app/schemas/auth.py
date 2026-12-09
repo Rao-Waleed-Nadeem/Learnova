@@ -1,6 +1,6 @@
 """Authentication Pydantic schemas for requests and token responses."""
 
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.schemas.user import UserResponse
@@ -19,6 +19,10 @@ class UserLoginRequest(BaseModel):
 
     email: EmailStr
     password: str = Field(..., min_length=1, max_length=128)
+    expected_role: Optional[Literal["student", "teacher", "administrator"]] = Field(
+        default=None,
+        description="Optional intended portal role selected in the sign-in UI",
+    )
 
 
 class TokenResponse(BaseModel):
@@ -46,10 +50,7 @@ class PasswordChangeRequest(BaseModel):
 class GoogleAuthRequest(BaseModel):
     """Payload for Google OAuth 2.0 authentication."""
 
-    credential: str = Field(..., min_length=1, description="Google ID Token (JWT) or OAuth authorization code")
-    email: Optional[EmailStr] = Field(default=None, description="Optional fallback email for dev/mock mode")
-    full_name: Optional[str] = Field(default=None, description="Optional full name from Google profile")
-    avatar_url: Optional[str] = Field(default=None, description="Optional avatar picture URL from Google")
+    credential: str = Field(..., min_length=1, description="Verified Google Identity Services ID Token (JWT)")
 
 
 class MessageResponse(BaseModel):

@@ -7,6 +7,8 @@ interface EmptyStateProps {
   description: string;
   actionLabel?: string;
   onAction?: () => void;
+  actionDisabled?: boolean;
+  actionHint?: string;
   secondaryAction?: {
     label: string;
     onClick: () => void;
@@ -20,6 +22,8 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   description,
   actionLabel,
   onAction,
+  actionDisabled = false,
+  actionHint,
   secondaryAction,
   className = '',
 }) => {
@@ -34,16 +38,23 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       <p className="text-sm text-[#5B6472] dark:text-[#B5BDCA] max-w-sm mt-1 mb-6 leading-relaxed">
         {description}
       </p>
-      <div className="flex items-center gap-3">
-        {actionLabel && onAction && (
-          <Button variant="primary" onClick={onAction}>
-            {actionLabel}
-          </Button>
-        )}
-        {secondaryAction && (
-          <Button variant="secondary" onClick={secondaryAction.onClick}>
-            {secondaryAction.label}
-          </Button>
+      <div className="flex flex-col items-center gap-2">
+        <div className="flex items-center gap-3">
+          {actionLabel && onAction && (
+            <Button variant="primary" onClick={onAction} disabled={actionDisabled}>
+              {actionLabel}
+            </Button>
+          )}
+          {secondaryAction && (
+            <Button variant="secondary" onClick={secondaryAction.onClick}>
+              {secondaryAction.label}
+            </Button>
+          )}
+        </div>
+        {actionHint && (
+          <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">
+            {actionHint}
+          </p>
         )}
       </div>
     </div>

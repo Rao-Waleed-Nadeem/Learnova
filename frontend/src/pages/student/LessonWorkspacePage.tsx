@@ -23,10 +23,25 @@ import {
 } from 'lucide-react';
 import { StudentNavigationPage } from '../../components/student/StudentLayout';
 import { RichMarkdownRenderer } from '../../components/common/RichMarkdownRenderer';
+import { ResourcePreviewModal } from '../../components/common/ResourcePreviewModal';
 import { curriculumApi } from '../../services/api/curriculumApi';
 import { mapBackendResourceToResource } from '../../services/api/coursesApi';
 
-const INLINE_PREVIEW_EXTENSIONS = new Set(['.pdf', '.txt', '.md', '.csv', '.png', '.jpg', '.jpeg']);
+const INLINE_PREVIEW_EXTENSIONS = new Set([
+  '.pdf',
+  '.txt',
+  '.md',
+  '.csv',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.ppt',
+  '.pptx',
+  '.doc',
+  '.docx',
+  '.xls',
+  '.xlsx',
+]);
 
 function isUploadedResource(res: LearningResource): boolean {
   return Boolean(res.isUploadedFile || res.downloadUrl || res.contentOrUrl.startsWith('media://'));
@@ -71,6 +86,7 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [resourceError, setResourceError] = useState<string | null>(null);
+  const [previewResource, setPreviewResource] = useState<LearningResource | null>(null);
 
   const course = courses.find((c) => c.id === courseId) || courses[0];
   const topic = topics.find((t) => t.id === topicId) || topics[0];
@@ -173,23 +189,13 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
     }
   };
 
-  const handlePreviewResource = async (res: LearningResource) => {
+  const handlePreviewResource = (res: LearningResource) => {
     setResourceError(null);
-    setDownloadingId(res.id);
-    try {
-      const { blob } = await curriculumApi.downloadResource(res.id, true);
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank', 'noopener,noreferrer');
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      curriculumApi
-        .recordResourceActivity(res.id, { event_type: 'read', duration_seconds: 30 })
-        .then(() => onResourceStudied?.())
-        .catch(() => {});
-    } catch (err: any) {
-      setResourceError(err?.message || `Failed to open preview for "${res.title}".`);
-    } finally {
-      setDownloadingId(null);
-    }
+    setPreviewResource(res);
+    curriculumApi
+      .recordResourceActivity(res.id, { event_type: 'read', duration_seconds: 30 })
+      .then(() => onResourceStudied?.())
+      .catch(() => {});
   };
 
   const handleComplete = () => {
@@ -506,6 +512,11 @@ export const LessonWorkspacePage: React.FC<LessonWorkspacePageProps> = ({
           </button>
         )}
       </div>
+      <ResourcePreviewModal
+        resource={previewResource}
+        onClose={() => setPreviewResource(null)}
+        onDownload={handleDownloadResource}
+      />
     </div>
   );
 };

@@ -1,15 +1,14 @@
 """Authentication service handling registration, login, token rotation, and logout."""
 
-import base64
 from datetime import datetime, timedelta, timezone
-import json
 import logging
 from typing import Any, Dict, Optional, Tuple
-import urllib.parse
-import urllib.request
 import uuid
 
 from fastapi import HTTPException, Response, status
+from google.auth.exceptions import GoogleAuthError, TransportError
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token as google_id_token
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import settings
@@ -218,6 +217,41 @@ def login_user(
             detail="Account is deactivated. Please contact an administrator.",
         )
 
+    if request.expected_role is not None:
+        if user.role.name != request.expected_role:
+            log_audit_event(
+                db=db,
+                action="auth.login",
+                outcome="DENIED",
+                actor_id=user.id,
+                actor_email=user.email,
+                actor_role=user.role.name,
+                reason="Role mismatch for selected portal",
+                ip_address_safe=ip_address,
+            )
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your account does not have access to the selected portal.",
+            )
+
+        if request.expected_role == "administrator" and email_clean not in settings.admin_allowlist_set:
+            log_audit_event(
+                db=db,
+                action="auth.login",
+                outcome="DENIED",
+                actor_id=user.id,
+                actor_email=user.email,
+                actor_role=user.role.name,
+                reason="Administrator email not in allowlist",
+                ip_address_safe=ip_address,
+            )
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your account does not have access to the selected portal.",
+            )
+
     # Valid credentials and active user: create session
     raw_refresh_token = generate_refresh_token()
     token_hash = hash_refresh_token(raw_refresh_token)
@@ -250,70 +284,54 @@ def login_user(
     return user, access_token, raw_refresh_token
 
 
-def _parse_jwt_payload_unverified(token: str) -> Dict[str, Any]:
-    """Safely extracts JSON claims from unverified JWT token."""
-    parts = token.split(".")
-    if len(parts) >= 2:
-        try:
-            padded = parts[1] + "=" * ((4 - len(parts[1]) % 4) % 4)
-            decoded = base64.urlsafe_b64decode(padded.encode("utf-8")).decode("utf-8")
-            return json.loads(decoded)
-        except Exception:
-            pass
-    return {}
+GOOGLE_ALLOWED_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
 
 
-def _resolve_google_profile(
-    credential: str,
-    fallback_email: Optional[str] = None,
-    fallback_name: Optional[str] = None,
-    fallback_avatar: Optional[str] = None,
-) -> Tuple[str, str, Optional[str]]:
-    """
-    Extracts email, full name, and avatar from Google credential or dev fallback.
-    Supports Google ID tokens, development simulated tokens, and direct payload overrides.
-    """
-    email: Optional[str] = fallback_email
-    name: Optional[str] = fallback_name
-    avatar: Optional[str] = fallback_avatar
-
-    # 1. Check if token contains base64/JWT claims
-    claims = _parse_jwt_payload_unverified(credential)
-    if claims:
-        email = claims.get("email") or email
-        name = claims.get("name") or claims.get("given_name") or name
-        avatar = claims.get("picture") or avatar
-
-    # 2. Check for dev-mode custom token pattern "dev-google-token:<email>:<name>"
-    if credential.startswith("dev-google-token:"):
-        parts = credential.split(":")
-        if len(parts) >= 2 and parts[1]:
-            email = parts[1]
-        if len(parts) >= 3 and parts[2]:
-            name = parts[2]
-
-    # 3. If live network check is feasible and not dev mode token
-    if credential and not credential.startswith("dev-") and ("." in credential) and not email:
-        try:
-            req_url = f"https://oauth2.googleapis.com/tokeninfo?id_token={urllib.parse.quote(credential)}"
-            with urllib.request.urlopen(req_url, timeout=4) as resp:
-                if resp.status == 200:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    email = data.get("email") or email
-                    name = data.get("name") or name
-                    avatar = data.get("picture") or avatar
-        except Exception as exc:
-            logger.warning("Google tokeninfo remote check bypassed/failed: %s", exc)
-
-    if not email:
+def verify_google_id_token(credential: str) -> Dict[str, Any]:
+    """Cryptographically verify a Google Identity Services ID token and its required claims."""
+    if not settings.GOOGLE_CLIENT_ID:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unable to verify Google credentials or retrieve account email.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google Sign-In is not configured on this server.",
         )
 
-    clean_email = email.lower().strip()
-    clean_name = name.strip() if name and name.strip() else clean_email.split("@")[0].replace(".", " ").title()
-    return clean_email, clean_name, avatar
+    if not credential or credential.startswith("dev-google-token:"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Google credential.",
+        )
+
+    try:
+        claims = google_id_token.verify_oauth2_token(
+            credential,
+            google_requests.Request(),
+            audience=settings.GOOGLE_CLIENT_ID,
+        )
+    except TransportError as exc:
+        logger.warning("Google token verification transport error: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to verify Google credential at this time.",
+        ) from exc
+    except (ValueError, GoogleAuthError) as exc:
+        logger.warning("Google ID token verification rejected: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired Google credential.",
+        ) from exc
+
+    issuer = claims.get("iss")
+    subject = claims.get("sub")
+    email = claims.get("email")
+    email_verified = claims.get("email_verified")
+
+    if issuer not in GOOGLE_ALLOWED_ISSUERS or not subject or not email or email_verified is not True:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google account email must be verified.",
+        )
+
+    return claims
 
 
 def authenticate_google_user(
@@ -323,15 +341,30 @@ def authenticate_google_user(
     user_agent: Optional[str] = None,
 ) -> Tuple[User, str, str]:
     """
-    Authenticate or auto-provision a student user via Google OAuth 2.0.
+    Authenticate or auto-provision a student user via verified Google OAuth 2.0 ID token.
     Generates a secure user session, creates an access token, and issues a refresh token.
     """
-    email_clean, full_name, avatar_url = _resolve_google_profile(
-        credential=request.credential,
-        fallback_email=request.email,
-        fallback_name=request.full_name,
-        fallback_avatar=request.avatar_url,
+    try:
+        claims = verify_google_id_token(request.credential)
+    except HTTPException as exc:
+        log_audit_event(
+            db=db,
+            action="auth.google_login",
+            outcome="FAILURE",
+            reason=str(exc.detail),
+            ip_address_safe=ip_address,
+        )
+        db.commit()
+        raise
+
+    email_clean = str(claims["email"]).lower().strip()
+    raw_name = claims.get("name") or claims.get("given_name")
+    full_name = (
+        str(raw_name).strip()
+        if raw_name and str(raw_name).strip()
+        else email_clean.split("@")[0].replace(".", " ").title()
     )
+    avatar_url = str(claims["picture"]) if claims.get("picture") else None
 
     user = (
         db.query(User)
@@ -399,6 +432,23 @@ def authenticate_google_user(
         # Update avatar if profile lacks one but Google provided one
         if avatar_url and user.profile and not user.profile.avatar_url:
             user.profile.avatar_url = avatar_url
+
+        if user.role and user.role.name == "administrator" and email_clean not in settings.admin_allowlist_set:
+            log_audit_event(
+                db=db,
+                action="auth.google_login",
+                outcome="DENIED",
+                actor_id=user.id,
+                actor_email=user.email,
+                actor_role=user.role.name,
+                reason="Administrator email not in allowlist",
+                ip_address_safe=ip_address,
+            )
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Administrator access is restricted to allowlisted accounts.",
+            )
 
     # Issue session
     raw_refresh_token = generate_refresh_token()

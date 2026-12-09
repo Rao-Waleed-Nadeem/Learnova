@@ -218,49 +218,174 @@ def test_get_me_unauthenticated(client_with_db: TestClient) -> None:
     assert res.status_code == 401
 
 
-def test_google_auth_new_student_auto_provision(client_with_db: TestClient, db_session: Session) -> None:
-    """Authenticating with Google when user does not exist must auto-provision student account."""
-    payload = {
-        "credential": "dev-google-token:google.student@learnova.edu:Google Student",
-        "email": "google.student@learnova.edu",
-        "full_name": "Google Student",
-        "avatar_url": "https://lh3.googleusercontent.com/a/default-user=s96-c",
-    }
-    response = client_with_db.post("/api/v1/auth/google", json=payload)
+def test_google_auth_new_student_auto_provision(
+    client_with_db: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Valid Google ID token auto-provisions a student account only."""
+    from app.core.config import settings
+    from app.services import auth_service
+
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "test-google-client-id.apps.googleusercontent.com")
+    monkeypatch.setattr(
+        auth_service.google_id_token,
+        "verify_oauth2_token",
+        lambda token, req, audience=None: {
+            "iss": "https://accounts.google.com",
+            "sub": "google-sub-123",
+            "aud": audience,
+            "email": "google.student@gmail.com",
+            "email_verified": True,
+            "name": "Google Student",
+            "picture": "https://lh3.googleusercontent.com/a/default-user=s96-c",
+        },
+    )
+
+    response = client_with_db.post("/api/v1/auth/google", json={"credential": "valid.jwt.token"})
     assert response.status_code == 200
 
     data = response.json()
     assert "access_token" in data
     assert data["token_type"] == "bearer"
-    assert data["user"]["email"] == "google.student@learnova.edu"
+    assert data["user"]["email"] == "google.student@gmail.com"
     assert data["user"]["full_name"] == "Google Student"
     assert data["user"]["role"] == "student"
     assert data["user"]["is_active"] is True
     assert data["user"]["profile"]["avatar_url"] == "https://lh3.googleusercontent.com/a/default-user=s96-c"
-
-    # Refresh cookie set
     assert "learnova_refresh_token" in response.cookies
 
 
-def test_google_auth_existing_user_login(client_with_db: TestClient) -> None:
-    """Authenticating with Google when user already exists should login seamlessly."""
-    # First register regular student
-    client_with_db.post(
-        "/api/v1/auth/register",
-        json={"email": "existing.google@learnova.edu", "password": "Password123!", "full_name": "Existing Google"},
+def test_google_auth_existing_user_preserves_role(
+    client_with_db: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Authenticating with Google when user already exists preserves their persisted role."""
+    from app.core.config import settings
+    from app.services import auth_service
+
+    _seed_test_user(db_session, "existing.teacher@gmail.com", "teacher")
+
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "test-google-client-id.apps.googleusercontent.com")
+    monkeypatch.setattr(
+        auth_service.google_id_token,
+        "verify_oauth2_token",
+        lambda token, req, audience=None: {
+            "iss": "accounts.google.com",
+            "sub": "google-sub-456",
+            "aud": audience,
+            "email": "existing.teacher@gmail.com",
+            "email_verified": True,
+            "name": "Existing Teacher",
+        },
     )
 
-    # Now login with Google matching same email
-    payload = {
-        "credential": "dev-google-token:existing.google@learnova.edu:Existing Google",
-        "email": "existing.google@learnova.edu",
-    }
-    response = client_with_db.post("/api/v1/auth/google", json=payload)
+    response = client_with_db.post("/api/v1/auth/google", json={"credential": "valid.teacher.jwt"})
     assert response.status_code == 200
     data = response.json()
-    assert data["user"]["email"] == "existing.google@learnova.edu"
-    assert data["user"]["role"] == "student"
+    assert data["user"]["email"] == "existing.teacher@gmail.com"
+    assert data["user"]["role"] == "teacher"
     assert "access_token" in data
+
+
+def test_google_auth_rejects_dev_token_forged_unverified_and_provider_errors(
+    client_with_db: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Forged dev tokens, invalid/expired/wrong-aud tokens, unverified emails, and wrong issuers must be rejected."""
+    from google.auth.exceptions import TransportError
+    from app.core.config import settings
+    from app.services import auth_service
+
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "test-google-client-id.apps.googleusercontent.com")
+
+    # 1. Forged dev-google-token must be rejected
+    r_dev = client_with_db.post(
+        "/api/v1/auth/google",
+        json={"credential": "dev-google-token:forged@gmail.com:Forged User"},
+    )
+    assert r_dev.status_code == 401
+    assert db_session.query(User).filter(User.email == "forged@gmail.com").first() is None
+
+    # 2. Invalid signature / wrong audience / expired token
+    def raise_value_error(*_args, **_kwargs):
+        raise ValueError("Token expired or wrong audience")
+
+    monkeypatch.setattr(auth_service.google_id_token, "verify_oauth2_token", raise_value_error)
+    r_invalid = client_with_db.post("/api/v1/auth/google", json={"credential": "bad.jwt.token"})
+    assert r_invalid.status_code == 401
+
+    # 3. Wrong issuer
+    monkeypatch.setattr(
+        auth_service.google_id_token,
+        "verify_oauth2_token",
+        lambda *_a, **_kw: {
+            "iss": "https://evil.example.com",
+            "sub": "123",
+            "email": "evil@gmail.com",
+            "email_verified": True,
+        },
+    )
+    r_iss = client_with_db.post("/api/v1/auth/google", json={"credential": "wrong.iss.jwt"})
+    assert r_iss.status_code == 401
+    assert db_session.query(User).filter(User.email == "evil@gmail.com").first() is None
+
+    # 4. Unverified email
+    monkeypatch.setattr(
+        auth_service.google_id_token,
+        "verify_oauth2_token",
+        lambda *_a, **_kw: {
+            "iss": "https://accounts.google.com",
+            "sub": "123",
+            "email": "unverified@gmail.com",
+            "email_verified": False,
+        },
+    )
+    r_unv = client_with_db.post("/api/v1/auth/google", json={"credential": "unverified.jwt"})
+    assert r_unv.status_code == 401
+    assert db_session.query(User).filter(User.email == "unverified@gmail.com").first() is None
+
+    # 5. Missing email
+    monkeypatch.setattr(
+        auth_service.google_id_token,
+        "verify_oauth2_token",
+        lambda *_a, **_kw: {
+            "iss": "https://accounts.google.com",
+            "sub": "123",
+            "email_verified": True,
+        },
+    )
+    r_no_email = client_with_db.post("/api/v1/auth/google", json={"credential": "noemail.jwt"})
+    assert r_no_email.status_code == 401
+
+    # 6. Transport error -> 503
+    def raise_transport_error(*_args, **_kwargs):
+        raise TransportError("Network unreachable")
+
+    monkeypatch.setattr(auth_service.google_id_token, "verify_oauth2_token", raise_transport_error)
+    r_net = client_with_db.post("/api/v1/auth/google", json={"credential": "net.jwt"})
+    assert r_net.status_code == 503
+
+
+def test_google_auth_non_allowlisted_admin_rejected(
+    client_with_db: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An existing administrator whose email is not in ADMIN_EMAIL_ALLOWLIST must be denied Google sign-in."""
+    from app.core.config import settings
+    from app.services import auth_service
+
+    _seed_test_user(db_session, "nonallow.admin@gmail.com", "administrator")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "test-google-client-id.apps.googleusercontent.com")
+    monkeypatch.setattr(
+        auth_service.google_id_token,
+        "verify_oauth2_token",
+        lambda *_a, **_kw: {
+            "iss": "https://accounts.google.com",
+            "sub": "admin-sub-999",
+            "email": "nonallow.admin@gmail.com",
+            "email_verified": True,
+            "name": "Non Allow Admin",
+        },
+    )
+
+    res = client_with_db.post("/api/v1/auth/google", json={"credential": "admin.jwt"})
+    assert res.status_code == 403
 
 
 def test_logout_with_bearer_only_revokes_sessions_and_logs_audit(
@@ -303,5 +428,92 @@ def test_logout_with_bearer_only_revokes_sessions_and_logs_audit(
     )
     assert audit is not None
     assert audit.outcome == "SUCCESS"
+
+
+def _seed_test_user(db_session: Session, email: str, role_name: str, password: str = "ValidPass123!") -> User:
+    role = db_session.query(Role).filter(Role.name == role_name).first()
+    assert role is not None
+    user = User(
+        email=email,
+        hashed_password=hash_password(password),
+        full_name=email.split("@")[0].title(),
+        role_id=role.id,
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.commit()
+    return user
+
+
+def test_role_aware_login_matching_roles_succeed(client_with_db: TestClient, db_session: Session) -> None:
+    """Student, teacher, and allowlisted administrator succeed when expected_role matches persisted role."""
+    _seed_test_user(db_session, "role.student@example.com", "student")
+    _seed_test_user(db_session, "role.teacher@example.com", "teacher")
+    _seed_test_user(db_session, "rao.waleed.nadeem@gmail.com", "administrator")
+
+    s_res = client_with_db.post(
+        "/api/v1/auth/login",
+        json={"email": "role.student@example.com", "password": "ValidPass123!", "expected_role": "student"},
+    )
+    assert s_res.status_code == 200
+    assert s_res.json()["user"]["role"] == "student"
+
+    t_res = client_with_db.post(
+        "/api/v1/auth/login",
+        json={"email": "role.teacher@example.com", "password": "ValidPass123!", "expected_role": "teacher"},
+    )
+    assert t_res.status_code == 200
+    assert t_res.json()["user"]["role"] == "teacher"
+
+    a_res = client_with_db.post(
+        "/api/v1/auth/login",
+        json={"email": "  RAO.WALEED.NADEEM@GMAIL.COM ", "password": "ValidPass123!", "expected_role": "administrator"},
+    )
+    assert a_res.status_code == 200
+    assert a_res.json()["user"]["role"] == "administrator"
+
+
+def test_role_aware_login_mismatches_and_non_allowlisted_admin_rejected(
+    client_with_db: TestClient, db_session: Session
+) -> None:
+    """Role mismatches and non-allowlisted or non-admin accounts selecting administrator must be rejected."""
+    _seed_test_user(db_session, "mismatch.student@example.com", "student")
+    _seed_test_user(db_session, "mismatch.teacher@example.com", "teacher")
+    _seed_test_user(db_session, "rogue.admin@example.com", "administrator")
+    _seed_test_user(db_session, "zainmaqsood449@gmail.com", "student")
+
+    # Student selecting Teacher
+    r1 = client_with_db.post(
+        "/api/v1/auth/login",
+        json={"email": "mismatch.student@example.com", "password": "ValidPass123!", "expected_role": "teacher"},
+    )
+    assert r1.status_code == 403
+
+    # Teacher selecting Administrator
+    r2 = client_with_db.post(
+        "/api/v1/auth/login",
+        json={"email": "mismatch.teacher@example.com", "password": "ValidPass123!", "expected_role": "administrator"},
+    )
+    assert r2.status_code == 403
+
+    # Non-allowlisted email with administrator DB role selecting Administrator
+    r3 = client_with_db.post(
+        "/api/v1/auth/login",
+        json={"email": "rogue.admin@example.com", "password": "ValidPass123!", "expected_role": "administrator"},
+    )
+    assert r3.status_code == 403
+
+    # Allowlisted email whose DB role is student (not administrator) selecting Administrator
+    r4 = client_with_db.post(
+        "/api/v1/auth/login",
+        json={"email": "zainmaqsood449@gmail.com", "password": "ValidPass123!", "expected_role": "administrator"},
+    )
+    assert r4.status_code == 403
+
+    # Browser-supplied role cannot change persisted role
+    db_user = db_session.query(User).filter(User.email == "zainmaqsood449@gmail.com").first()
+    assert db_user is not None
+    assert db_user.role.name == "student"
+
 
 

@@ -35,7 +35,7 @@ from app.schemas.enrollment import (
 )
 from app.services.curriculum_service import CurriculumService
 from app.services.enrollment_service import EnrollmentService
-from app.services.media_service import INLINE_PREVIEW_MIME_TYPES
+from app.services.media_service import INLINE_PREVIEW_MIME_TYPES, MediaService
 
 router = APIRouter()
 
@@ -267,6 +267,21 @@ def download_resource_file(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.get("/resources/{resource_id}/preview")
+def preview_resource_file(
+    resource_id: UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    """Return structured inline preview data for an uploaded learning resource."""
+    file_path, original_filename, _mime_type = CurriculumService.get_resource_for_download(
+        db=db,
+        resource_id=resource_id,
+        current_user=current_user,
+    )
+    return MediaService.extract_preview_payload(file_path=file_path, original_filename=original_filename)
 
 
 @router.patch("/resources/{resource_id}", response_model=ResourceResponse)

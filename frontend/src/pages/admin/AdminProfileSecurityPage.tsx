@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { UserAccount } from '../../types';
 import { Avatar } from '../../components/ui/Avatar';
+import { preventPasswordClipboardHandlers } from '../../utils/passwordClipboard';
 
 interface AdminProfileSecurityPageProps {
   currentAdmin: UserAccount;
@@ -208,8 +209,10 @@ export const AdminProfileSecurityPage: React.FC<AdminProfileSecurityPageProps> =
               id="adm-curr-pass"
               type="password"
               required
+              autoComplete="current-password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
+              {...preventPasswordClipboardHandlers}
               placeholder="••••••••••••"
               className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200/90 dark:border-gray-800/90 bg-white/90 dark:bg-[#181C24]/90 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs"
             />
@@ -224,8 +227,10 @@ export const AdminProfileSecurityPage: React.FC<AdminProfileSecurityPageProps> =
                 id="adm-new-pass"
                 type="password"
                 required
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
+                {...preventPasswordClipboardHandlers}
                 placeholder="Minimum 8 characters"
                 className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200/90 dark:border-gray-800/90 bg-white/90 dark:bg-[#181C24]/90 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs"
               />
@@ -239,8 +244,10 @@ export const AdminProfileSecurityPage: React.FC<AdminProfileSecurityPageProps> =
                 id="adm-confirm-pass"
                 type="password"
                 required
+                autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
+                {...preventPasswordClipboardHandlers}
                 placeholder="Confirm new password"
                 className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200/90 dark:border-gray-800/90 bg-white/90 dark:bg-[#181C24]/90 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs"
               />

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { StudentNavigationPage } from '../../components/student/StudentLayout';
 import { Avatar } from '../../components/ui/Avatar';
+import { preventPasswordClipboardHandlers } from '../../utils/passwordClipboard';
 
 interface ProfileSettingsPageProps {
   currentUser: StudentUser;
@@ -270,8 +271,10 @@ export const ProfileSettingsPage: React.FC<ProfileSettingsPageProps> = ({
               <input
                 id="curr-pass"
                 type="password"
+                autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
+                {...preventPasswordClipboardHandlers}
                 placeholder="••••••••"
                 className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200/90 dark:border-gray-800/90 bg-white/90 dark:bg-[#181C24]/90 text-gray-900 dark:text-gray-100 shadow-2xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
@@ -284,8 +287,10 @@ export const ProfileSettingsPage: React.FC<ProfileSettingsPageProps> = ({
               <input
                 id="new-pass"
                 type="password"
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
+                {...preventPasswordClipboardHandlers}
                 placeholder="At least 8 characters"
                 className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200/90 dark:border-gray-800/90 bg-white/90 dark:bg-[#181C24]/90 text-gray-900 dark:text-gray-100 shadow-2xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />

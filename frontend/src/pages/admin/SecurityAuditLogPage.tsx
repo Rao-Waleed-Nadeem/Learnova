@@ -63,7 +63,7 @@ export const SecurityAuditLogPage: React.FC<SecurityAuditLogPageProps> = ({ audi
   };
 
   return (
-    <div className="space-y-6 view-enter-animation">
+    <div className="space-y-6 view-enter-animation min-w-0">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2">
         <div>
@@ -169,7 +169,7 @@ export const SecurityAuditLogPage: React.FC<SecurityAuditLogPageProps> = ({ audi
       </div>
 
       {/* Audit Log Table */}
-      <div className="bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs rounded-2xl border border-gray-200/80 dark:border-gray-800/80 shadow-xs overflow-hidden">
+      <div className="bg-white/90 dark:bg-[#181C24]/90 backdrop-blur-xs rounded-2xl border border-gray-200/80 dark:border-gray-800/80 shadow-xs overflow-hidden min-w-0">
         {paginatedEvents.length === 0 ? (
           <div className="p-12 text-center">
             <div className="w-12 h-12 mx-auto rounded-full bg-gray-100 dark:bg-gray-800 text-gray-400 flex items-center justify-center mb-3">
@@ -188,8 +188,8 @@ export const SecurityAuditLogPage: React.FC<SecurityAuditLogPageProps> = ({ audi
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="overflow-x-auto w-full">
+            <table className="w-full min-w-[780px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-[#12161F] text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                   <th scope="col" className="py-3.5 px-4 sm:px-6">Timestamp</th>

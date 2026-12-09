@@ -45,6 +45,14 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const hasCourses = courses.length > 0;
+  const hasTopics = topics.length > 0;
+  const canCreateAssessment = hasCourses && hasTopics;
+  const creationBlockedHint = !hasCourses
+    ? 'Create a course first before creating an assessment.'
+    : !hasTopics
+    ? 'Create a topic first before creating an assessment.'
+    : undefined;
 
   const filteredAssessments = useMemo(() => {
     return assessments.filter((a) => {
@@ -144,13 +152,21 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
         title="Assessments"
         description="Build, configure, preview, and publish course assessments from approved question bank items."
         primaryAction={
-          <Button
-            variant="primary"
-            leftIcon={<Plus className="w-4 h-4" />}
-            onClick={() => onNavigate('assessment_editor')}
-          >
-            Create assessment
-          </Button>
+          <div className="flex flex-col items-start md:items-end gap-1.5">
+            <Button
+              variant="primary"
+              leftIcon={<Plus className="w-4 h-4" />}
+              disabled={!canCreateAssessment}
+              onClick={() => onNavigate('assessment_editor')}
+            >
+              Create assessment
+            </Button>
+            {creationBlockedHint && (
+              <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">
+                {creationBlockedHint}
+              </p>
+            )}
+          </div>
         }
       />
 
@@ -175,6 +191,8 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
             title="No assessments created yet"
             description="Create diagnostic quizzes, formative practice tests, or summative evaluations for your courses."
             actionLabel="Create assessment"
+            actionDisabled={!canCreateAssessment}
+            actionHint={creationBlockedHint}
             onAction={() => onNavigate('assessment_editor')}
           />
         ) : (

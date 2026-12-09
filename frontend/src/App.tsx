@@ -87,6 +87,8 @@ import {
 // Teacher Portal Pages
 import { DashboardPage as TeacherDashboardPage } from './pages/teacher/DashboardPage';
 import { CoursesPage } from './pages/teacher/CoursesPage';
+import { EmptyState } from './components/ui/EmptyState';
+import { BookOpen } from 'lucide-react';
 import { CourseOverviewPage } from './pages/teacher/CourseOverviewPage';
 import { CurriculumEditorPage } from './pages/teacher/CurriculumEditorPage';
 import { PrerequisiteManagerPage } from './pages/teacher/PrerequisiteManagerPage';
@@ -255,7 +257,12 @@ export default function App() {
     } else if (targetPage === 'contact') {
       handlePublicNavigate('contact', params);
     } else if (targetPage === 'landing') {
-      handlePublicNavigate('landing', params);
+      if (currentUserAccount) {
+        const home = getDefaultRouteForRole(currentUserAccount.role);
+        applyResolvedRoute(home.portal, home.page, undefined, 'replace');
+      } else {
+        handlePublicNavigate('landing', params);
+      }
     } else if (targetPage === 'courses' || targetPage === 'catalog') {
       if (publicPage === 'landing') {
         const el = document.getElementById('curriculum-grid');
@@ -677,11 +684,13 @@ export default function App() {
       reason: 'User initiated administrative sign-out',
     });
     setAuditEvents(storage.getAuditEvents());
+    currentUserRef.current = null;
+    isAuthenticatedRef.current = false;
     setCurrentAdmin(null);
     setCurrentStudent(null);
     setCurrentUserAccount(null);
     setIsAuthenticated(false);
-    applyResolvedRoute('student', 'sign_in', undefined, 'replace');
+    applyResolvedRoute('public', 'landing', undefined, 'replace');
     notify('info', 'Administrative session terminated.');
     refreshPublicData();
   };
@@ -1604,8 +1613,9 @@ export default function App() {
     const handlePopState = (event: PopStateEvent) => {
       const routeState = (event.state as AppRouteState) || parseUrlToRoute(window.location.pathname, window.location.search);
       if (!routeState) {
-        if (isRootPath || window.location.pathname === '/') {
-          applyResolvedRoute('public', 'landing', undefined, 'replace');
+        if (isRootPath || window.location.pathname === '/' || window.location.pathname === '/landing' || window.location.pathname === '/public') {
+          const resolvedRoot = resolveAuthorizedRoute('public', 'landing', currentUserRef.current);
+          applyResolvedRoute(resolvedRoot.portal, resolvedRoot.page, undefined, 'replace');
         }
         return;
       }
@@ -1766,6 +1776,16 @@ export default function App() {
     }
   };
 
+  const handleBackToHome = () => {
+    const activeUser = currentUserRef.current;
+    if (activeUser && isAuthenticatedRef.current) {
+      const home = getDefaultRouteForRole(activeUser.role);
+      applyResolvedRoute(home.portal, home.page, undefined, 'replace');
+      return;
+    }
+    applyResolvedRoute('public', 'landing', undefined, 'push');
+  };
+
   const handleGlobalSignOut = async () => {
     try {
       await authApi.logout();
@@ -1784,7 +1804,7 @@ export default function App() {
     setQuestions([]);
     setIsAuthenticated(false);
     setToasts([]);
-    applyResolvedRoute('student', 'sign_in', undefined, 'replace');
+    applyResolvedRoute('public', 'landing', undefined, 'replace');
     notify('info', 'You have been signed out.');
     refreshPublicData();
   };
@@ -1953,7 +1973,6 @@ export default function App() {
         <ContactPage
           currentStudent={studentUser}
           currentUser={currentUserAccount}
-          serviceHealth={serviceHealth}
           onNavigate={handlePublicActionNavigate}
           onSwitchToTeacher={() => handlePublicActionNavigate('teacher_portal')}
           onSwitchToAdmin={() => handlePublicActionNavigate('admin_portal')}
@@ -1985,7 +2004,7 @@ export default function App() {
   }
 
   if (!isAuthenticated) {
-    return <AuthPage onAuthSuccess={handleAuthSuccess} />;
+    return <AuthPage onAuthSuccess={handleAuthSuccess} onBackToHome={handleBackToHome} />;
   }
 
   // =========================================================================
@@ -2001,6 +2020,7 @@ export default function App() {
         <AuthPage
           initialMode={studentPage === 'register' ? 'register' : 'signin'}
           onAuthSuccess={handleAuthSuccess}
+          onBackToHome={handleBackToHome}
         />
       );
     }
@@ -2249,6 +2269,7 @@ export default function App() {
         <AuthPage
           initialMode="signin"
           onAuthSuccess={handleAuthSuccess}
+          onBackToHome={handleBackToHome}
         />
       );
     }
@@ -2862,6 +2883,7 @@ export default function App() {
       <AuthPage
         initialMode="signin"
         onAuthSuccess={handleAuthSuccess}
+        onBackToHome={handleBackToHome}
       />
     );
   }
@@ -2918,23 +2940,33 @@ export default function App() {
         />
       )}
 
-      {teacherPage === 'curriculum' && activeCourse && (
-        <CurriculumEditorPage
-          course={activeCourse}
-          topics={topics.filter((t) => t.courseId === activeCourse.id)}
-          lessons={lessons.filter((l) => l.courseId === activeCourse.id)}
-          resources={resources.filter((r) => r.courseId === activeCourse.id)}
-          assessments={assessments.filter((a) => a.courseId === activeCourse.id)}
-          onNavigate={handleTeacherNavigate}
-          onSaveTopic={handleSaveTopic}
-          onDeleteTopic={handleDeleteTopic}
-          onSaveLesson={handleSaveLesson}
-          onDeleteLesson={handleDeleteLesson}
-          onSaveAssessment={handleSaveAssessment}
-          onSaveResource={handleSaveResource}
-          onUploadResourceFiles={handleUploadResourceFiles}
-          onNotify={notify}
-        />
+      {teacherPage === 'curriculum' && (
+        activeCourse ? (
+          <CurriculumEditorPage
+            course={activeCourse}
+            topics={topics.filter((t) => t.courseId === activeCourse.id)}
+            lessons={lessons.filter((l) => l.courseId === activeCourse.id)}
+            resources={resources.filter((r) => r.courseId === activeCourse.id)}
+            assessments={assessments.filter((a) => a.courseId === activeCourse.id)}
+            onNavigate={handleTeacherNavigate}
+            onSaveTopic={handleSaveTopic}
+            onDeleteTopic={handleDeleteTopic}
+            onSaveLesson={handleSaveLesson}
+            onDeleteLesson={handleDeleteLesson}
+            onSaveAssessment={handleSaveAssessment}
+            onSaveResource={handleSaveResource}
+            onUploadResourceFiles={handleUploadResourceFiles}
+            onNotify={notify}
+          />
+        ) : (
+          <EmptyState
+            icon={<BookOpen className="w-6 h-6" />}
+            title="No course available"
+            description="Create a course first before opening the Curriculum Editor."
+            actionLabel="Go to Courses"
+            onAction={() => handleTeacherNavigate('courses')}
+          />
+        )
       )}
 
       {teacherPage === 'prerequisites' && activeCourse && (

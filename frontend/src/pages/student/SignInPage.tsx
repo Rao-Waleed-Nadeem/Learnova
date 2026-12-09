@@ -3,6 +3,7 @@ import { Eye, EyeOff, Lock, Mail, ArrowRight, ShieldCheck } from 'lucide-react';
 import { StudentUser } from '../../types';
 import { authApi, mapUserResponseToStudentUser } from '../../services/api/authApi';
 import { LearnovaLogo } from '../../components/common/LearnovaLogo';
+import { preventPasswordClipboardHandlers } from '../../utils/passwordClipboard';
 
 interface SignInPageProps {
   onSignInSuccess: (user: StudentUser) => void;
@@ -28,7 +29,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
     setError(null);
 
     if (!email.trim() || !password.trim()) {
-      setError('Please provide both your university email and password.');
+      setError('Please provide both your email address and password.');
       return;
     }
 
@@ -77,7 +78,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
             {/* Email field */}
             <div>
               <label htmlFor="email" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-1.5">
-                University Email Address
+                Email Address
               </label>
               <div className="relative rounded-xl shadow-2xs">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
@@ -89,7 +90,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="student@learnova.edu"
+                  placeholder="name@gmail.com"
                   className="block w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1E232E] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
@@ -113,8 +114,10 @@ export const SignInPage: React.FC<SignInPageProps> = ({
                   id="password"
                   type={showPassword ? 'text' : 'password'}
                   required
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  {...preventPasswordClipboardHandlers}
                   className="block w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1E232E] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
                 <button

@@ -69,6 +69,17 @@ export function mapBackendCompletionToCompletion(c: BackendLessonCompletionRespo
   };
 }
 
+export interface ResourcePreviewResponse {
+  preview_type: 'pdf' | 'image' | 'text' | 'slides' | 'document' | 'spreadsheet' | 'unsupported';
+  filename: string;
+  extension: string;
+  text?: string;
+  slides?: Array<{ slide_number: number; lines: string[] }>;
+  paragraphs?: string[];
+  sheets?: Array<{ name: string; rows: string[][] }>;
+  message?: string;
+}
+
 class CurriculumApiClient {
   /**
    * Retrieve all recorded lesson completions for the authenticated student.
@@ -125,6 +136,15 @@ class CurriculumApiClient {
   ): Promise<{ blob: Blob; filename: string; contentType: string }> {
     const query = inline ? '?inline=true' : '';
     return authApi.requestBlob(`/resources/${resourceId}/download${query}`, {
+      method: 'GET',
+    });
+  }
+
+  /**
+   * Fetch structured inline preview data (PPTX slides, DOCX paragraphs, XLSX sheets, text/md/csv, or PDF/image metadata).
+   */
+  public async previewResource(resourceId: string): Promise<ResourcePreviewResponse> {
+    return authApi.request<ResourcePreviewResponse>(`/resources/${resourceId}/preview`, {
       method: 'GET',
     });
   }

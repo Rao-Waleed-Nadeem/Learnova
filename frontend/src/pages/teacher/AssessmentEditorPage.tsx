@@ -49,6 +49,12 @@ export const AssessmentEditorPage: React.FC<AssessmentEditorPageProps> = ({
   onNotify,
 }) => {
   const isEditing = !!initialAssessment;
+  const hasCourses = courses.length > 0;
+  const hasTopics = topics.length > 0;
+  const creationBlocked = !isEditing && (!hasCourses || !hasTopics);
+  const creationBlockedHint = !hasCourses
+    ? 'Create a course first before creating an assessment.'
+    : 'Create a topic first before creating an assessment.';
 
   // 4 steps: 1 Details, 2 Questions, 3 Settings, 4 Preview & Publish
   const [currentStep, setCurrentStep] = useState<number>(1);
@@ -285,27 +291,36 @@ export const AssessmentEditorPage: React.FC<AssessmentEditorPageProps> = ({
         description="Configure evaluation type, select curated questions, define timing constraints, and publish to students."
         status={status}
         primaryAction={
-          <div className="flex items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={handleSaveDraft}>
-              Save draft
-            </Button>
-            {currentStep === 4 ? (
-              <Button
-                variant="primary"
-                leftIcon={<UploadCloud className="w-4 h-4" />}
-                onClick={handleConfirmPublish}
-              >
-                Publish assessment
+          <div className="flex flex-col items-start md:items-end gap-1.5">
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" size="sm" disabled={creationBlocked} onClick={handleSaveDraft}>
+                Save draft
               </Button>
-            ) : (
-              <Button
-                variant="primary"
-                size="sm"
-                rightIcon={<ChevronRight className="w-4 h-4" />}
-                onClick={handleNextStep}
-              >
-                Next step
-              </Button>
+              {currentStep === 4 ? (
+                <Button
+                  variant="primary"
+                  leftIcon={<UploadCloud className="w-4 h-4" />}
+                  disabled={creationBlocked}
+                  onClick={handleConfirmPublish}
+                >
+                  Publish assessment
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  rightIcon={<ChevronRight className="w-4 h-4" />}
+                  disabled={creationBlocked}
+                  onClick={handleNextStep}
+                >
+                  Next step
+                </Button>
+              )}
+            </div>
+            {creationBlocked && (
+              <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">
+                {creationBlockedHint}
+              </p>
             )}
           </div>
         }
@@ -489,10 +504,20 @@ export const AssessmentEditorPage: React.FC<AssessmentEditorPageProps> = ({
             />
           </FormField>
 
-          <div className="pt-4 border-t border-[#D9DEE7] dark:border-[#2D3545] flex justify-end">
-            <Button variant="primary" rightIcon={<ChevronRight className="w-4 h-4" />} onClick={handleNextStep}>
+          <div className="pt-4 border-t border-[#D9DEE7] dark:border-[#2D3545] flex flex-col items-end gap-1.5">
+            <Button
+              variant="primary"
+              rightIcon={<ChevronRight className="w-4 h-4" />}
+              disabled={creationBlocked}
+              onClick={handleNextStep}
+            >
               Next: Select questions
             </Button>
+            {creationBlocked && (
+              <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">
+                {creationBlockedHint}
+              </p>
+            )}
           </div>
         </div>
       )}

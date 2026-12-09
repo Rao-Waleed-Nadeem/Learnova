@@ -178,10 +178,9 @@ describe('Public Marketing & Academic Site Suite (e2e-testing-patterns)', () => 
   });
 
   describe('Journey 4: Contact Us Learnova Support Gateway', () => {
-    it('ContactPage renders Learnova-aligned support cards while keeping owner identity & email hidden', () => {
+    it('ContactPage renders Learnova-aligned support cards while keeping owner identity & email hidden and omitting status strip', () => {
       const html = renderToString(
         React.createElement(ContactPage, {
-          serviceHealth,
           onNavigate: () => {},
           onSwitchToTeacher: () => {},
           onSwitchToAdmin: () => {},
@@ -191,6 +190,8 @@ describe('Public Marketing & Academic Site Suite (e2e-testing-patterns)', () => 
       assert.ok(html.includes('Contact Learnova'), 'Heading check');
       assert.ok(html.includes('Student &amp; Faculty Support') || html.includes('Student & Faculty Support'), 'Heading gradient check');
       assert.ok(!html.includes('zainmaqsood449@gmail.com'), 'Owner personal email must stay hidden on frontend');
+      assert.ok(!html.includes('Services Healthy'), 'ContactPage must not display Services Healthy strip');
+      assert.ok(!html.includes('Private &amp; Encrypted') && !html.includes('Private & Encrypted'), 'ContactPage must not display Private & Encrypted strip');
       assert.ok(!html.includes('DAG') && !html.includes('Bayesian') && !html.includes('BKT'), 'ContactPage must not display DAG, Bayesian, or BKT');
       assert.ok(html.includes('Platform Support &amp; Feedback') || html.includes('Platform Support & Feedback'), 'Card 1 check');
       assert.ok(html.includes('Courses, Mastery &amp; Learning Map') || html.includes('Courses, Mastery & Learning Map'), 'Card 2 check');
@@ -205,7 +206,7 @@ describe('Public Marketing & Academic Site Suite (e2e-testing-patterns)', () => 
     it('Express POST /api/contact hides recipient from client JSON and delivers full visitor inquiry via SMTP when configured', async () => {
       process.env.NODE_ENV = 'test';
       const receivedSmtpData: string[] = [];
-      let capturedRcptTo = '';
+      const capturedRcptTos: string[] = [];
 
       // Lightweight local SMTP server to verify real nodemailer delivery without hitting external network
       const smtpServer = net.createServer((socket) => {
@@ -229,7 +230,7 @@ describe('Public Marketing & Academic Site Suite (e2e-testing-patterns)', () => 
               } else if (upper.startsWith('MAIL FROM:')) {
                 socket.write('250 2.1.0 OK\r\n');
               } else if (upper.startsWith('RCPT TO:')) {
-                capturedRcptTo = line;
+                capturedRcptTos.push(line.toLowerCase());
                 socket.write('250 2.1.5 OK\r\n');
               } else if (upper === 'DATA') {
                 inData = true;
@@ -261,11 +262,13 @@ describe('Public Marketing & Academic Site Suite (e2e-testing-patterns)', () => 
         SMTP_PORT: process.env.SMTP_PORT,
         GMAIL_APP_PASSWORD: process.env.GMAIL_APP_PASSWORD,
         CONTACT_RECIPIENT_EMAIL: process.env.CONTACT_RECIPIENT_EMAIL,
+        CONTACT_RECIPIENT_EMAILS: process.env.CONTACT_RECIPIENT_EMAILS,
       };
       process.env.SMTP_HOST = '127.0.0.1';
       process.env.SMTP_PORT = String(smtpPort);
       process.env.GMAIL_APP_PASSWORD = 'mock-app-password-for-test';
-      process.env.CONTACT_RECIPIENT_EMAIL = 'zainmaqsood449@gmail.com';
+      delete process.env.CONTACT_RECIPIENT_EMAIL;
+      delete process.env.CONTACT_RECIPIENT_EMAILS;
 
       const { app } = await import('../../server.ts');
       const server = http.createServer(app);
@@ -299,9 +302,14 @@ describe('Public Marketing & Academic Site Suite (e2e-testing-patterns)', () => 
         assert.ok(String(data.referenceId).startsWith('INQ-'));
         assert.ok(!JSON.stringify(data).includes('zainmaqsood449@gmail.com'), 'API response must never leak owner email');
 
-        // Verify SMTP actually delivered to owner email with visitor content
+        // Verify SMTP actually delivered to all three owner emails with visitor content and Reply-To
         const fullMail = receivedSmtpData.join('');
-        assert.ok(capturedRcptTo.includes('zainmaqsood449@gmail.com'), 'Email must be addressed to owner Gmail on backend');
+        const allRcpt = capturedRcptTos.join(' ');
+        assert.ok(allRcpt.includes('rao.waleed.nadeem@gmail.com'), 'Email must be addressed to Rao Waleed');
+        assert.ok(allRcpt.includes('zainmaqsood449@gmail.com'), 'Email must be addressed to Zain Maqsood');
+        assert.ok(allRcpt.includes('haseebhamza789@gmail.com'), 'Email must be addressed to Haseeb Hamza');
+        assert.ok(!allRcpt.includes('visitor@example.com'), 'Visitor email must not be a recipient');
+        assert.ok(fullMail.includes('Reply-To:') && fullMail.includes('visitor@example.com'), 'Reply-To must be visitor email');
         assert.ok(fullMail.includes('Zain Test Visitor'), 'Email must contain visitor name');
         assert.ok(fullMail.includes('visitor@example.com'), 'Email must contain visitor email');
         assert.ok(fullMail.includes('Testing Learnova contact delivery.'), 'Email must contain visitor message');
@@ -316,8 +324,130 @@ describe('Public Marketing & Academic Site Suite (e2e-testing-patterns)', () => 
         process.env.SMTP_PORT = prevEnv.SMTP_PORT;
         process.env.GMAIL_APP_PASSWORD = prevEnv.GMAIL_APP_PASSWORD;
         process.env.CONTACT_RECIPIENT_EMAIL = prevEnv.CONTACT_RECIPIENT_EMAIL;
+        process.env.CONTACT_RECIPIENT_EMAILS = prevEnv.CONTACT_RECIPIENT_EMAILS;
         await new Promise<void>((resolve) => server.close(() => resolve()));
         await new Promise<void>((resolve) => smtpServer.close(() => resolve()));
+      }
+    });
+
+    it('Contact recipient parsing defaults to all 3 owners, deduplicates, validates, and delivers via SMTP/Resend/Queue/Failure cleanly', async () => {
+      const { parseContactRecipients, getContactRecipients, deliverContactEmail, app } = await import('../../server.ts');
+
+      const prevEnv = {
+        NODE_ENV: process.env.NODE_ENV,
+        CONTACT_RECIPIENT_EMAILS: process.env.CONTACT_RECIPIENT_EMAILS,
+        CONTACT_RECIPIENT_EMAIL: process.env.CONTACT_RECIPIENT_EMAIL,
+        SMTP_HOST: process.env.SMTP_HOST,
+        SMTP_PORT: process.env.SMTP_PORT,
+        SMTP_PASS: process.env.SMTP_PASS,
+        GMAIL_APP_PASSWORD: process.env.GMAIL_APP_PASSWORD,
+        RESEND_API_KEY: process.env.RESEND_API_KEY,
+      };
+      const originalFetch = globalThis.fetch;
+
+      try {
+        delete process.env.CONTACT_RECIPIENT_EMAILS;
+        delete process.env.CONTACT_RECIPIENT_EMAIL;
+        assert.deepEqual(getContactRecipients(), [
+          'rao.waleed.nadeem@gmail.com',
+          'zainmaqsood449@gmail.com',
+          'haseebhamza789@gmail.com',
+        ]);
+
+        assert.deepEqual(
+          parseContactRecipients(' RAO.WALEED.NADEEM@GMAIL.COM , zainmaqsood449@gmail.com, rao.waleed.nadeem@gmail.com , haseebhamza789@gmail.com '),
+          [
+            'rao.waleed.nadeem@gmail.com',
+            'zainmaqsood449@gmail.com',
+            'haseebhamza789@gmail.com',
+          ]
+        );
+        assert.throws(() => parseContactRecipients('   '));
+        assert.throws(() => parseContactRecipients('not-an-email'));
+
+        // Missing credentials -> queued_locally
+        process.env.NODE_ENV = 'test';
+        delete process.env.SMTP_PASS;
+        delete process.env.GMAIL_APP_PASSWORD;
+        delete process.env.RESEND_API_KEY;
+        const queuedRes = await deliverContactEmail({
+          referenceId: 'INQ-QUEUE',
+          name: 'Visitor <script>',
+          email: 'visitor@example.com',
+          category: 'support',
+          subject: 'Need help',
+          message: '<b>Alert</b>',
+        });
+        assert.equal(queuedRes.delivered, false);
+        assert.equal(queuedRes.status, 'queued_locally');
+
+        // Resend delivery -> all 3 owners + reply_to + escaped HTML
+        process.env.RESEND_API_KEY = 're_test_mock_key';
+        let resendBody: any = null;
+        globalThis.fetch = (async (_url: any, init: any) => {
+          resendBody = JSON.parse(init.body);
+          return new Response(JSON.stringify({ id: 'msg_123' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }) as any;
+
+        const resendOk = await deliverContactEmail({
+          referenceId: 'INQ-RESEND',
+          name: 'Visitor <script>',
+          email: 'visitor@example.com',
+          category: 'support',
+          subject: 'Resend test',
+          message: '<script>xss()</script>',
+        });
+        assert.equal(resendOk.delivered, true);
+        assert.equal(resendOk.status, 'sent');
+        assert.deepEqual(resendBody.to, [
+          'rao.waleed.nadeem@gmail.com',
+          'zainmaqsood449@gmail.com',
+          'haseebhamza789@gmail.com',
+        ]);
+        assert.equal(resendBody.reply_to, 'visitor@example.com');
+        assert.ok(resendBody.html.includes('&lt;script&gt;xss()&lt;/script&gt;'), 'HTML must be escaped');
+
+        // Resend provider error -> failed
+        globalThis.fetch = (async () =>
+          new Response(JSON.stringify({ message: 'Invalid API key' }), {
+            status: 403,
+            headers: { 'Content-Type': 'application/json' },
+          })) as any;
+        const resendFail = await deliverContactEmail({
+          referenceId: 'INQ-FAIL',
+          name: 'Visitor',
+          email: 'visitor@example.com',
+          category: 'support',
+          subject: 'Fail test',
+          message: 'Hello',
+        });
+        assert.equal(resendFail.delivered, false);
+        assert.equal(resendFail.status, 'failed');
+
+        // Non-test GET /api/contact must reject unauthenticated requests
+        process.env.NODE_ENV = 'production';
+        const server = http.createServer(app);
+        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+        const { port } = server.address() as AddressInfo;
+        try {
+          const unauthGet = await originalFetch(`http://127.0.0.1:${port}/api/contact`);
+          assert.equal(unauthGet.status, 401);
+        } finally {
+          await new Promise<void>((resolve) => server.close(() => resolve()));
+        }
+      } finally {
+        globalThis.fetch = originalFetch;
+        process.env.NODE_ENV = prevEnv.NODE_ENV;
+        process.env.CONTACT_RECIPIENT_EMAILS = prevEnv.CONTACT_RECIPIENT_EMAILS;
+        process.env.CONTACT_RECIPIENT_EMAIL = prevEnv.CONTACT_RECIPIENT_EMAIL;
+        process.env.SMTP_HOST = prevEnv.SMTP_HOST;
+        process.env.SMTP_PORT = prevEnv.SMTP_PORT;
+        process.env.SMTP_PASS = prevEnv.SMTP_PASS;
+        process.env.GMAIL_APP_PASSWORD = prevEnv.GMAIL_APP_PASSWORD;
+        process.env.RESEND_API_KEY = prevEnv.RESEND_API_KEY;
       }
     });
   });
