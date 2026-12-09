@@ -24,33 +24,33 @@ const ARCHITECTURE_CONCEPTS: SearchResultItem[] = [
   {
     id: 'concept-bkt',
     type: 'concept',
-    title: 'Bayesian Knowledge Tracing (BKT)',
-    subtitle: 'Probabilistic modeling of latent student mastery states with slip and guess parameters',
-    category: 'Cognitive Science',
+    title: 'Adaptive Mastery Tracking',
+    subtitle: 'Real-time evaluation of topic mastery across quizzes and adaptive practice',
+    category: 'Learning Analytics',
     targetPage: 'about',
   },
   {
     id: 'concept-dag',
     type: 'concept',
-    title: 'Directed Acyclic Graph (DAG) Prerequisites',
-    subtitle: 'Cycle-free topological prerequisite tree ensuring strictly ordered cognitive progression',
-    category: 'Curriculum Topology',
+    title: 'Structured Prerequisite Learning Paths',
+    subtitle: 'Ordered prerequisite sequence ensuring solid foundational mastery before advancing',
+    category: 'Curriculum Structure',
     targetPage: 'about',
   },
   {
     id: 'concept-ssd08',
     type: 'concept',
-    title: 'Teacher-Governed AI Quarantine (SSD-08)',
-    subtitle: 'Quarantined AI question candidates requiring faculty inspection and atomic row-locked promotion',
+    title: 'Teacher-Reviewed AI Question Generation',
+    subtitle: 'AI question candidates reviewed and approved by faculty before entering assessments',
     category: 'Faculty Governance',
     targetPage: 'about',
   },
   {
     id: 'concept-outbox',
     type: 'concept',
-    title: 'Durable Transactional Outbox Processor',
-    subtitle: 'PostgreSQL advisory-locked outbox queue consuming mastery recalculations and XP events',
-    category: 'System Reliability',
+    title: 'AI Simplification Studio',
+    subtitle: 'Interactive concept breakdowns and visual flowcharts for complex course lessons',
+    category: 'AI Study Tools',
     targetPage: 'about',
   },
 ];
@@ -197,7 +197,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search courses, curriculum topics, BKT engine..."
+            placeholder="Search courses, curriculum topics, mastery tools..."
             className="w-full bg-transparent text-sm md:text-base text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none"
           />
           {query && (
@@ -220,7 +220,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           {results.length === 0 ? (
             <div className="py-12 text-center text-gray-500 dark:text-gray-400 text-sm">
               <p className="font-medium text-gray-700 dark:text-gray-300">No results found for &ldquo;{query}&rdquo;</p>
-              <p className="mt-1 text-xs">Try searching for &ldquo;Python&rdquo;, &ldquo;Algorithms&rdquo;, &ldquo;BKT&rdquo;, or &ldquo;DAG&rdquo;.</p>
+              <p className="mt-1 text-xs">Try searching for &ldquo;Python&rdquo;, &ldquo;Algorithms&rdquo;, &ldquo;Mastery&rdquo;, or &ldquo;Prerequisites&rdquo;.</p>
             </div>
           ) : (
             results.map((item, idx) => {
